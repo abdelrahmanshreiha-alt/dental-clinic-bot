@@ -56,9 +56,9 @@
     },
     {
       "parameters": {
-        "content": "## clinic-error\nLogs failures to `workflow_errors`. n8n only starts it for published (live) runs, not for test runs in the editor.",
+        "content": "## clinic-error\nLogs failures to `workflow_errors`. n8n only starts it for published (live) runs, not for test runs in the editor.\n\nclinic-main catches its own crashes, so that the patient gets a friendly text, and calls this workflow to log them.",
         "width": 480,
-        "height": 140
+        "height": 220
       },
       "id": "2dcb0a17-9c7e-4272-adf1-218cd1a0fe3a",
       "name": "About",
@@ -67,6 +67,19 @@
       "position": [
         -40,
         -240
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "e66da43b-992b-4df2-aa5c-079a4d9c951e",
+      "name": "When clinic-main crashes",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        200
       ]
     }
   ],
@@ -87,6 +100,17 @@
         [
           {
             "node": "Log failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clinic-main crashes": {
+      "main": [
+        [
+          {
+            "node": "Read error",
             "type": "main",
             "index": 0
           }

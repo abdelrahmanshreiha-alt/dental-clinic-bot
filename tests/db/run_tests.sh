@@ -221,6 +221,15 @@ for ending in COMMIT ROLLBACK; do
   fi
 done
 
+echo; echo "-- clinic_n8n.sql on a database from before the offered column"
+load_n8n() { psql -X -q -v ON_ERROR_STOP=1 -d "$TEST_DB" -f "$SQL_DIR/03-clinic_n8n.sql" 2>&1 | grep -v NOTICE; }
+load_n8n; q "ALTER TABLE pending_actions DROP COLUMN IF EXISTS offered" >/dev/null
+q "INSERT INTO pending_actions (channel, user_ref, stage, action) VALUES ('chat', 'P-OLD', 'collecting', 'book')" >/dev/null
+load_n8n
+check "re-running adds the column and keeps the old row, not marked as an offer" "P-OLD|f" "$(q "SELECT user_ref, offered FROM pending_actions")"
+load_n8n
+check "running it once more changes nothing" "P-OLD|f" "$(q "SELECT user_ref, offered FROM pending_actions")"
+
 echo; echo "-- Rush: 20 clients race for the same 5 slots at once"
 reset
 open_session_a

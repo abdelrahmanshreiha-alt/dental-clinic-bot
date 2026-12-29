@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regression suite with a fake Gemini: bash tests/fake-gemini/run.sh   (Git Bash, about a minute)
 # Uses its own n8n, Postgres and network (cltest-*) and removes them at the end. Never touches the real n8n or database.
-set -uo pipefail
+set -uo pipefail; SECONDS=0
 export MSYS_NO_PATHCONV=1
 win() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(win "$HERE/../..")
@@ -22,8 +22,10 @@ docker run -d --name cltest-runner --network cltest --entrypoint sleep -v "$T:/t
 docker run -d --name cltest-n8n --network cltest -e N8N_DIAGNOSTICS_ENABLED=false -v "$T:/t:ro" "$IMG" >/dev/null || exit 2
 # A new n8n must have started once before credentials can be imported (its roles do not exist until then).
 for _ in $(seq 1 60); do docker logs cltest-n8n 2>&1 | grep -q "Editor is now accessible" && break; sleep 1; done
-docker exec cltest-n8n sh -ec 'n8n import:credentials --input=/t/creds.json; n8n import:workflow --separate --input=/t/wf; for i in clinicError00001 clinicSend000001 clinicMain000001; do n8n publish:workflow --id=$i; done' >"$TMPD/setup.log" 2>&1 \
+echo "n8n started (${SECONDS}s)"
+docker exec cltest-n8n sh -ec 'n8n import:credentials --input=/t/creds.json & c=$!; n8n import:workflow --separate --input=/t/wf; wait $c; p=; for i in clinicError00001 clinicSend000001 clinicMain000001; do n8n publish:workflow --id=$i & p="$p $!"; done; for x in $p; do wait $x; done' >"$TMPD/setup.log" 2>&1 \
   || { echo "could not set up the test n8n:"; tail -20 "$TMPD/setup.log"; exit 2; }
 ready=no; docker exec cltest-runner node /tests/fake-gemini/ready.js "$WEB" && ready=yes
+echo "workflows ready (${SECONDS}s)"
 [ $ready = yes ] || { docker logs cltest-n8n 2>&1 | tail -30; exit 2; }
 docker exec cltest-runner sh -c 'PG_MODULE=$(ls -d /usr/local/lib/node_modules/n8n/node_modules/.pnpm/pg@*/node_modules/pg | head -1) node /tests/fake-gemini/suite.js "$1"' sh "$WEB"

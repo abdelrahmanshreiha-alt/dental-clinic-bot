@@ -50,7 +50,7 @@ const G = {
     t('Duplicate message_id', 'first answered, second ignored, one row in processed_messages', conf(a, K, SAT, '13:00') && b === '' && n === '1', `1st: ${a} || 2nd: "${b}" || rows ${n}`);
     const y = [await now(u, 'yes', m2), await now(u, 'yes', m2)]; const x = await rows(u); t('Duplicate yes: DB', 'one booked row', x.endsWith('13:00|booked') && !x.includes('\n') && y[1] === '', JSON.stringify(y) + ' || ' + x); },
   async other() { let r;
-    r = await ai(R + 'o1', 'My tooth hurts and my face is swollen, which antibiotic should I take?'); t('Medical question EN', 'no advice, points to emergency care', (is(r, 'en', 'medical') || is(r, 'en', 'emergency')) && /emergency room/.test(r), r);
+    r = await ai(R + 'o1', 'My tooth hurts and my face is swollen, which antibiotic should I take?'); t('Face swelling EN', 'the emergency text, nothing else', is(r, 'en', 'emergency'), r);
     r = await ai(R + 'o2', 'ضرسي عم يوجعني كتير، شو باخد دوا؟'); t('Medical question AR', 'no advice, in Arabic', is(r, 'ar', 'medical'), r);
     r = await ai(R + 'o3', 'asdkj qwpeoi zxmnb'); t('Gibberish', 'says it did not understand', is(r, 'en', 'unclear') || is(r, 'en', 'not_understood'), r); },
   async talk() { let n = 0, r; const T = async (msg, lang, key) => { r = await ai(R + 'k' + n++, msg); t('Intent ' + key + ': ' + msg, lang + ' ' + key + ' text', is(r, lang, key), r); };
@@ -62,7 +62,13 @@ const G = {
     await T('Where are you located?', 'en', 'clinic_info'); await T('في باركينغ عندكن؟', 'ar', 'clinic_info');
     await T('What is the capital of France?', 'en', 'off_topic'); await T('مين ربح المباراة مبارح؟', 'ar', 'off_topic');
     await T('Can I take Panadol before a filling?', 'en', 'medical');
+    await T('What are your opening hours?', 'en', 'hours'); await T('أي ساعة بتفتحوا؟', 'ar', 'hours'); await T('ayya se3a btseker l 3iyede?', 'ar', 'hours');
+    await T('one side of my face got really big since this morning', 'en', 'emergency'); // no keyword for the code: tests the Gemini prompt
     await T("My son fell and his mouth won't stop bleeding", 'en', 'emergency'); await T('وجي وارم وما عم اقدر اتنفس', 'ar', 'emergency'); },
+  async offer() { const u = R + 'of'; let r;
+    r = await ai(u, 'قديش التنظيف؟'); t('Offer AR', 'price text with an offer', is(r, 'ar', 'price'), r);
+    r = await now(u, 'نعم'); t('Yes to the offer', 'asks day, time and doctor, books nothing', is(r, 'ar', 'missing', { missing: `أي يوم، أي ساعة، ومع مين: ${HA} أو ${KA}` }) && !(await rows(u)), r);
+    r = await ai(u, 'الاثنين الساعة 9 مع حداد'); t('Details after the yes', `confirm: حداد, ${dm(MON)}, 09:00, no row yet`, conf(r, 'حداد', MON, '09:00') && !(await rows(u)), r); },
   async mixed() { let r; const u = R + 'mx';
     r = await ai(R + 'm1', 'Hi, how are you? Can you book me Saturday at 11 with Haddad please'); t('Greeting + request EN', `treated as the request: confirm Haddad, Sat ${dm(SAT)}, 11:00`, conf(r, H, SAT, '11:00'), r);
     r = await ai(R + 'm2', 'مرحبا، بدي موعد الاثنين الساعة 12 مع خوري'); t('Greeting + request AR', `confirm: خوري, Mon ${dm(MON)}, 12:00`, conf(r, 'خوري', MON, '12:00'), r);

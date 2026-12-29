@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS pending_actions (
     OR (action = 'cancel' AND appointment_id IS NOT NULL))
 );
 
+-- true: we only offered an appointment ("would you like one?"), the user has not asked for anything yet.
+ALTER TABLE pending_actions ADD COLUMN IF NOT EXISTS offered boolean NOT NULL DEFAULT false;
+
 CREATE TABLE IF NOT EXISTS workflow_errors (
   id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   workflow_name text,

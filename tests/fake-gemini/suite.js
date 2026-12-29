@@ -67,6 +67,7 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
       await say(a, 'book Monday 14', g('book', mon, '14:00', 'haddad')); await say(a, 'yes'); ok('user A booked', await booked(a) === 1);
       r = await say(b, 'cancel Monday 14:00', g('cancel', mon, '14:00')); ok("user B cannot see A's appointment", is(r,'en','no_appointments'), r);
       const [{ id }] = await q("select id from appointments where patient_ref=$1", ['chat:' + a]);
+      await q('delete from pending_actions where user_ref=$1', [b]); // the "book one?" offer from the line above
       await q("insert into pending_actions(channel,user_ref,stage,action,appointment_id,wanted_date,wanted_time) values('chat',$1,'confirm','cancel',$2,$3,'14:00')", [b, id, mon]); r = await say(b, 'yes'); ok('even a forged pending row cannot cancel it', is(r,'en','no_appointments') && await booked(a) === 1, r);
       await say(b, 'book Mon 14 Haddad', g('book', mon, '14:30', 'haddad')); await q("insert into appointments(doctor,patient_ref,during) select doctor,'x',tstzrange(start_at,start_at+interval '30 min') from pending_actions where user_ref=$1", [b]);
       r = await say(b, 'yes'); ok('slot taken in the meantime: told so, not booked', is(r,'en','slot_taken') && await booked(b) === 0, r); },
@@ -80,20 +81,45 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
       r = await say(S + 'l', 'smith please', g('book', tue, '12:00', 'smith')); ok('unknown doctor from the LLM is invalid', is(r,'en','not_understood'), r);
       r = await say(S + 'm', 'no doctor key', [JSON.stringify({ intent: 'book', date: tue, time: '10:00' })]); ok('missing doctor field is invalid', is(r,'en','not_understood'), r); },
     async talk() { const u = S + 't'; let r;
-      for (const k of ['greeting', 'how_are_you', 'thanks', 'identity', 'medical', 'emergency', 'price', 'clinic_info', 'off_topic']) { r = await say(u + k, 'en ' + k, g(k)); ok('EN ' + k, is(r, 'en', k), r); r = await say(u + k, 'بدي ' + k, g(k)); ok('AR ' + k, is(r, 'ar', k), r); }
+      for (const k of ['greeting', 'how_are_you', 'thanks', 'identity', 'medical', 'emergency', 'price', 'clinic_info', 'hours', 'off_topic']) { r = await say(u + k, 'en ' + k, g(k)); ok('EN ' + k, is(r, 'en', k), r); r = await say(u + k, 'بدي ' + k, g(k)); ok('AR ' + k, is(r, 'ar', k), r); }
       r = await say(u, 'other label', g('other')); ok('the removed label "other" is now invalid', is(r, 'en', 'not_understood'), r);
       r = await say(u, 'hi tue 16 haddad', g('greeting', tue, '16:00', 'haddad')); ok('greeting with details is a booking request', is(r, 'en', 'confirm_book', { doctor: H, iso: tue, time: '16:00' }), r);
       r = await say(u, 'thank you so much', g('thanks')); ok('thanks keeps the open question', is(r, 'en', 'thanks', {}, '\n\n', 'waiting_book', { doctor: H, iso: tue, time: '16:00' }), r);
       r = await say(u, 'cannot breathe', g('emergency')); ok('emergency is sent alone, no booking question', is(r, 'en', 'emergency'), r);
       r = await say(u, 'yes'); ok('the pending booking still works after small talk', await booked(u) === 1 && is(r, 'en', 'booked', { doctor: H, iso: tue, time: '16:00' }), r);
       await say(u, 'tue 1630 khoury', g('book', tue, '16:30', 'khoury')); await say(u, 'yes'); r = await say(u, 'cancel one', g('cancel')); ok('several appointments listed on separate lines', is(r, 'en', 'several', { list: any }) && r.split('\n- ').length === 3 && !/<br/.test(r), r); },
+    async offer() { let r, i = 0; const ask = { en: { missing: `which day, what time, and which doctor: ${H} or ${K}` }, ar: { missing: `أي يوم، أي ساعة، ومع مين: ${HA} أو ${KA}` } };
+      const pend = async (u) => (await q('select stage, action, offered from pending_actions where user_ref=$1', [u]))[0];
+      for (const [q1, yes, lang] of [['price of a cleaning', 'yes', 'en'], ['قديش التنظيف', 'نعم', 'ar'], ['addesh l tandif 3andkon', 'eh', 'ar']]) { const u = S + 'o' + i++;
+        await say(u, q1, g('price')); r = await say(u, yes); ok(`offer, then "${yes}": asks day, time and doctor, books nothing`, is(r, lang, 'missing', ask[lang]) && await booked(u) === 0, r);
+        if (lang === 'en') { r = await say(u, 'offer thu 9 khoury', g('book', thu, '09:00', 'khoury')); ok('details after the yes: confirmation first, still nothing booked', is(r, 'en', 'confirm_book', { doctor: K, iso: thu, time: '09:00' }) && await booked(u) === 0, r); r = await say(u, 'yes'); ok('the second yes books', is(r, 'en', 'booked', { doctor: K, iso: thu, time: '09:00' }) && await booked(u) === 1, r); } }
+      { const u = S + 'p1'; await say(u, 'offer price 1', g('price')); r = await say(u, 'no'); ok('offer, then "no": nothing started', is(r, 'en', 'declined') && !(await pend(u)), r); }
+      { const u = S + 'p2'; await say(u, 'offer price 2', g('price')); r = await say(u, 'capital of France', g('off_topic')); ok('other question after an offer: answered alone', is(r, 'en', 'off_topic'), r); r = await say(u, 'yes', g('unclear')); ok('a yes that is not right after the offer starts nothing', is(r, 'en', 'unclear') && !(await pend(u)), r); }
+      { const u = S + 'p3'; await say(u, 'offer price 3', g('price')); await q("update pending_actions set expires_at=now()-interval '1 second' where user_ref=$1", [u]); r = await say(u, 'yes', g('unclear')); ok('an offer older than 10 minutes starts nothing', is(r, 'en', 'unclear'), r); }
+      { const u = S + 'p4'; await say(u, 'wed 9 haddad', g('book', wed, '09:00', 'haddad')); r = await say(u, 'offer price 4', g('price')); ok('question while a confirmation waits: the confirmation is asked again', is(r, 'en', 'price', {}, '\n\n', 'waiting_book', { doctor: H, iso: wed, time: '09:00' }), r); r = await say(u, 'yes'); ok('and yes then confirms it, as before', is(r, 'en', 'booked', { doctor: H, iso: wed, time: '09:00' }) && await booked(u) === 1, r); }
+      { const u = S + 'p5'; await say(u, 'cancel what', g('cancel')); r = await say(u, 'yes'); ok('"no appointments, book one?", then yes: starts a booking', is(r, 'en', 'missing', ask.en) && await booked(u) === 0, r); } },
+    async emergency() { let r; const cnt = (m) => calls.filter((c) => c.msg === m).length;
+      for (const [m, lang] of [['my face is swollen, which antibiotic?', 'en'], ['وجي وارم شو باخد', 'ar']]) { r = await say(S + 'em' + lang, m, [500]); ok(`emergency text even if Gemini is down or wrong: ${m}`, is(r, lang, 'emergency') && cnt(m) === 0, r); } },
     async dedup() { const u = S + 'h'; const m = { message_id: S + '-m1' }; const r1 = await say(u, 'dup msg', g('availability', thu), m); const r2 = await say(u, 'dup msg', g('availability', thu), m);
       ok('same message_id is handled once', is(r1,'en','free_times',{iso:thu,times:any},' ','and_doctor') && r2 === '' && calls.filter((c) => c.msg === 'dup msg').length === 1, [r1, r2]); },
   };
   await Promise.all(Object.entries(groups).map(([n, f]) => f().catch((e) => ok(`group ${n} crashed`, false, e.stack))));
   const c = calls[0]; const [{ d }] = await q("select to_char(now() at time zone 'Asia/Beirut','FMDay YYYY-MM-DD') d"); ok('prompt has today in Beirut', c.sys.includes(`Today is ${d}`), c.sys.slice(0, 300));
+  // opening hours come from clinic_slots(), the function that also decides what can be booked
+  const [{ f: real }] = await q("select pg_get_functiondef('clinic_slots(date)'::regprocedure) f");
+  await q(real.replace("'16:30'", "case when extract(isodow from p_date) = 6 then time '12:30' else time '17:30' end").replace("'09:00'", "'08:00'").replace(/time (case)/, '$1').replace('<= 6', 'in (1,2,3,4,6)'));
+  let h = await say(S + 'h1', 'hours changed', g('hours')); ok('EN hours follow clinic_slots', is(h, 'en', 'hours', { hours: 'Monday to Thursday, 08:00 to 18:00, and Saturday, 08:00 to 13:00' }), h);
+  h = await say(S + 'h2', 'أي ساعة بتفتحوا', g('hours')); ok('AR hours follow clinic_slots', is(h, 'ar', 'hours', { hours: 'من الاثنين للخميس، 08:00 لـ 18:00، والسبت، 08:00 لـ 13:00' }), h); await q(real);
+  // a crash after the booking was made: friendly text, and no claim either way
+  const CRASH = JSON.parse(require('fs').readFileSync('/t/wf/clinic-main.json')).nodes.find((n) => n.name === 'Crash reply')?.parameters.assignments.assignments[0].value;
+  await say(S + 'cr', 'crash thu 11', g('book', thu, '11:30', 'haddad')); await q('alter table workflow_errors rename to we_x'); let cr = await say(S + 'cr', 'yes'); await q('alter table we_x rename to workflow_errors');
+  ok('crash after the booking: the crash text, although it was booked', CRASH && cr === CRASH && await booked(S + 'cr') === 1, cr);
   // clinic-error: break the database for one message
-  await q('alter table processed_messages rename to pm_x'); const r = await say(S + 'z', 'hello', g('medical')); await new Promise((s) => setTimeout(s, 4000)); await q('alter table pm_x rename to processed_messages');
+  await q('alter table processed_messages rename to pm_x'); const r = await say(S + 'z', 'hello', g('medical')); for (let i = 0; i < 40 && !(await q("select 1 from workflow_errors where failed_node='Dedup and load state'")).length; i++) await new Promise((s) => setTimeout(s, 250)); await q('alter table pm_x rename to processed_messages');
   const e = await q("select * from workflow_errors where failed_node='Dedup and load state'"); ok('clinic-error logs a crashed run', e.length === 1 && e[0].execution_id, [r, await q('select * from workflow_errors')]);
+  ok('that patient gets the crash text, not "Error in workflow"', CRASH && r === CRASH, r);
+  // the whole database refuses connections
+  await q('alter role t nologin'); await q('select pg_terminate_backend(pid) from pg_stat_activity where pid<>pg_backend_pid() and usename=$1', ['t']); cr = await say(S + 'nodb', 'hello again', g('greeting')); await q('alter role t login'); ok('database unreachable: the crash text', CRASH && cr === CRASH, cr);
+  cr = await say(S + 'nodb', 'back again', g('greeting')); ok('works again once the database is back', is(cr, 'en', 'greeting'), cr);
   console.log('error row:', JSON.stringify(e[0])); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

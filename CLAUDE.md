@@ -3,19 +3,23 @@
 Text-only appointment assistant: free times, book, cancel, in English and Lebanese Arabic (Arabizi is understood and answered in Arabic script).
 
 ## Architecture
-Chat Trigger -> Normalize -> dedup + load pending action -> yes/no check (code) -> Gemini -> validate (code) -> SQL -> Write reply -> clinic-send
+Chat Trigger -> Normalize -> dedup + load pending action and opening hours -> emergency and yes/no check (code) -> Gemini -> validate (code) -> SQL -> Write reply -> clinic-send
 
 - **Gemini** (`gemini-3.5-flash-lite`, free tier) only returns `{intent, date, time, doctor}`. It never writes replies or SQL.
-  - Intents: book, cancel, availability, greeting, how_are_you, thanks, identity, medical, emergency, price, clinic_info, off_topic, unclear.
+  - Intents: book, cancel, availability, greeting, how_are_you, thanks, identity, medical, emergency, price, clinic_info, hours, off_topic, unclear.
   - doctor: haddad | khoury | null.
 - **Postgres functions** do the booking: `get_free_slots`, `book_appointment`, `cancel_appointment`. Clinic hours live only in `clinic_slots`: Mon-Sat 09:00-17:00, 30-minute slots, Asia/Beirut.
-- **All patient texts are in one node, `Write reply`** (3 random variations; 2 for slot_taken). Other nodes only pass a message key and values.
+- **All patient texts are in one node, `Write reply`** (3 random variations; 2 for slot_taken). Other nodes only pass a message key and values. Only exception: the crash text, in `Crash reply`.
+- **Emergencies**: face swelling, trouble breathing and heavy bleeding are caught by word patterns in `Check confirmation`, before Gemini, in English, Arabic and Arabizi. Gemini judges everything else that may be urgent.
+- **Offers**: a text that ends by offering an appointment carries the invisible marker `{offer}`. It is stored as a pending row with `offered = true`; only a yes right after it starts a booking (asks day, time, doctor). Any other reply clears it.
+- **Opening hours** answers are read from `clinic_slots` with every message. The texts day_closed and outside_hours, and the Gemini prompt, still have 09:00-17:00 written out.
+- **Crashes** of any clinic-main node go to `Read crash -> Log crash -> Crash reply`. `Log crash` calls clinic-error, because n8n no longer sees these runs as failed.
 
 | Workflow | ID | State |
 |---|---|---|
 | clinic-main | `clinicMain000001` | unpublished on purpose: its chat is public without login |
 | clinic-send | `clinicSend000001` | published; add new channels here |
-| clinic-error | `clinicError00001` | published; logs crashes to `workflow_errors` (published runs only) |
+| clinic-error | `clinicError00001` | published; logs crashes to `workflow_errors`; called by clinic-main, and by n8n itself for published runs. Must stay published |
 
 ## Containers and database
 - n8n: container `n8n` (3.4.1, port 5678), project ID `fjkXwvin56v0Nn0t`. One production execution at a time.
@@ -33,7 +37,7 @@ This folder (`Desktop\dental-clinic-bot`) is the project. Run every command belo
 - `tests/`: see below.
 - `backups/`: dumps and n8n exports, ignored by git. Copy them to another disk now and then: they are only on this PC.
 - Older copies, kept on purpose: `Desktop\workflows`, `Desktop\n8n-backup-*` and the old Claude scratch folder. Do not edit them.
-- Not a git repository yet. `.gitignore` already covers `.env`, backups and dumps.
+- Local git repository, no remote. `.gitignore` covers `.env`, backups and dumps.
 
 ## Back up (before every change)
 ```bash
@@ -53,6 +57,7 @@ docker rm -f -v clinic-restore-check
 ```
 
 ## Apply a change
+If `db/clinic_n8n.sql` changed, load it first (safe to re-run): `docker exec -i dental-booking-db sh -c 'psql -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d $POSTGRES_DB' < db/clinic_n8n.sql`
 ```bash
 docker cp workflows/clinic-main.json n8n:/tmp/clinic-main.json
 docker exec n8n n8n import:workflow --input=/tmp/clinic-main.json --projectId=fjkXwvin56v0Nn0t
@@ -64,7 +69,7 @@ Import overwrites the workflow and unpublishes it. No restart is needed; wait un
 Dates are counted from today in Beirut (`tests/dates.js`); nothing to update. Only the database tests use fixed 2035 dates, with a frozen clock.
 
 Isolated, safe at any time:
-1. `node tests/offline.js`: checks every text. No n8n, database or Gemini.
+1. `node tests/offline.js`: checks every text, the offer markers and that every node has a crash path. `node tests/emergency.js`: the emergency patterns. No n8n, database or Gemini.
 2. `bash tests/fake-gemini/run.sh` (under 2 minutes): the real workflows in a throwaway n8n and Postgres (`cltest-*`) with a scripted Gemini. Covers Gemini failures, invalid JSON, expiry, security. Removes everything afterwards.
 3. From `db/`: `MSYS_NO_PATHCONV=1 docker compose exec -T db bash /tests/run_tests.sh`: booking functions, in a throwaway database.
 
