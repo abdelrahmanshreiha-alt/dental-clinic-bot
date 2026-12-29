@@ -5,7 +5,7 @@ Text-only appointment assistant: free times, book, cancel, in English and Lebane
 ## Architecture
 Chat Trigger -> Normalize -> dedup + load pending action and opening hours -> emergency and yes/no check (code) -> Gemini -> validate (code) -> SQL -> Write reply -> clinic-send
 
-- **Gemini** (`gemini-3.5-flash-lite`, free tier) only returns `{intent, date, time, doctor}`. It never writes replies or SQL.
+- **Gemini** (`gemini-3.5-flash-lite`, free tier) only returns `{intent, date, time, doctor, day_text}`. It never writes replies or SQL.
   - Intents: book, cancel, availability, my_appointments, greeting, how_are_you, thanks, identity, medical, emergency, price, clinic_info, hours, off_topic, unclear.
   - doctor: haddad | khoury | null.
 - **Postgres functions** do the booking: `get_free_slots`, `book_appointment`, `cancel_appointment`. Clinic hours live only in `clinic_slots`: Mon-Sat 09:00-17:00, 30-minute slots, Asia/Beirut.
@@ -14,7 +14,8 @@ Chat Trigger -> Normalize -> dedup + load pending action and opening hours -> em
 - **Offers**: a text that ends by offering an appointment carries the invisible marker `{offer}`. It is stored as a pending row with `offered = true`; only a yes right after it starts a booking (asks day, time, doctor). Any other reply clears it.
 - **"مواعيدي" / "my appointments"** lists the user's upcoming appointments. Matched by code, not Gemini, because the crash text tells patients to send it.
 - **Questions about an existing booking** ("emta maw3ade?", "shu hajzet?", "ana mn shiy hajzet 3ala 11 w nos nseet?") list the appointments, and say so if there is none at that time. Caught by patterns in `Check confirmation`; Gemini's `my_appointments` covers other wordings. The answer never offers a new booking; an open question is asked again after the list.
-- **Only what the patient said**: `Check confirmation` reads the times, day words and doctor names in the message (`given`). `Validate Gemini JSON` drops any value from Gemini that has no basis there, and asks again. Exact times ("w nos", "وربع", "ella rebe3", 11:10) come from the code, never rounded. Gemini is not sent the earlier values: it copied them into its answers.
+- **Only what the patient said**: `Check confirmation` reads the times and doctor names in the message (`given`). `Validate Gemini JSON` drops any value from Gemini that has no basis there, and asks again. Exact times ("w nos", "وربع", "ella rebe3", 11:10) come from the code, never rounded. Gemini is not sent the earlier values: it copied them into its answers.
+- **day_text**: the exact words Gemini read the day from. The day counts only if they are whole words copied from this message and at least one could name a day (`given.tokens`: not a time, doctor, yes/no or polite word). So "tnann" works without a list of spellings, and "3a 11 ya habibi" gives no day. Not covered: Gemini making up a day and quoting some other unrelated word for it; the confirmation still shows the day.
 - A time picked from the free times just shown is booked on the day of that list (named in the list and in the confirmation).
 - **Yes**: `YES` words count for offers and confirmations. `YES_CONFIRM` (sa7, mazbout, tamem, ok...) counts only while a confirmation is open and only as the whole message. With a question mark nothing is a yes.
 - **Language**: the last reply's language is kept in `user_languages`, so "eee", "11" or "ok" never switches it. An Arabic conversation switches to English only on a word of the `ENGLISH` list.
@@ -104,7 +105,8 @@ Three workflows, doctor field, friendly texts, new intents. Project moved to thi
 Then: offers, opening hours, emergencies in code, "my appointments", crash text. Applied to the real n8n and database.
 Then: messages without a sender rejected, opening hours in one value, clinic_info wording (owner's exact sentence, although "تسأل" is masculine).
 Then, after the owner's test chat (session 31f12): questions about an existing booking, only values the patient gave, more yes words, language memory, exact times. 11 messages in the fake Gemini suite now name the doctor or day that its Gemini answers with, and "ok" became a yes (owner agreed).
-Last run: offline 260 texts, emergency 101, messages 348, database 63, fake Gemini 144, all passed. Live: 88 of 90, expiry 1 passed. The two: an English reply to "nhar l tanen" (fixed afterwards, not run live again) and Gemini calling gibberish off_topic instead of unclear (open). live-gemini-failure.js was not run.
+Then: day_text (owner's rule). Not yet run against the real Gemini.
+Last run: offline 260 texts, emergency 101, messages 397, database 63, fake Gemini 149, all passed. Before day_text, live: 88 of 90, expiry 1 passed. The two: an English reply to "nhar l tanen" (fixed afterwards, not run live again) and Gemini calling gibberish off_topic instead of unclear (open). live-gemini-failure.js was not run.
 
 ## Next
 - Owner: a native speaker reviews `Write reply`, above all medical and emergency. The extra variations for medical, emergency, price, clinic_info and off_topic, and their English, were not approved one by one.

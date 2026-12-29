@@ -15,7 +15,9 @@ http.createServer((q, s) => { let b = ''; q.on('data', (d) => b += d); q.on('end
 const WEB = process.argv[2];
 const g = (intent, date = null, time = null, doctor = null) => JSON.stringify({ intent, date, time, doctor });
 const say = async (who, text, answers, meta) => {
-  if (answers) script.set(text, [].concat(answers));
+  // day_text: unless the test says otherwise, the day was read from the whole message.
+  const full = (a) => { try { const o = JSON.parse(a); return o && typeof o === 'object' && 'date' in o && !('day_text' in o) ? JSON.stringify({ ...o, day_text: o.date ? text : null }) : a; } catch { return a; } };
+  if (answers) script.set(text, [].concat(answers).map(full));
   const r = await fetch(`http://cltest-n8n:5678/webhook/${WEB}/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'sendMessage', sessionId: who, chatInput: text, metadata: meta }) });
   const t = await r.text(); try { const j = JSON.parse(t); return j.output ?? j.text ?? t; } catch { return t; }
 };
@@ -126,6 +128,11 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
       r = await say(u, 'fakker, 3tine l maw3ad', g('my_appointments')); ok('the same when only Gemini recognises the question', is(r, 'ar', 'my_appointments', { list: any }) && !(await pend()), r);
       for (const m of ['eee', '11']) { r = await say(u, m, g('unclear')); ok(`"${m}" with nothing open is answered in Arabic`, is(r, 'ar', 'unclear'), r); }
       r = await say(S + 's2', 'shu hajzet?'); ok('nothing booked: says so, offers no booking', is(r, 'ar', 'none_booked') && !(await q('select 1 from pending_actions where user_ref=$1', [S + 's2'])).length, r); },
+    async day() { const d = (date, time, day_text) => JSON.stringify({ intent: 'book', date, time, doctor: null, day_text }); let r;
+      r = await say(S + 'd1', 'tnann sa3a 11 beje', d(mon, '11:00', 'tnann')); ok('"tnann sa3a 11 beje": the day is used', is(r, 'ar', 'both_free', { iso: mon, time: '11:00', doctors: `${HA} أو ${KA}` }), r);
+      r = await say(S + 'd2', 'el ethnan', d(mon, null, 'el ethnan')); ok('"el ethnan": the day is used', is(r, 'ar', 'free_times', { iso: mon, times: any }, ' ', 'and_doctor') || is(r, 'en', 'free_times', { iso: mon, times: any }, ' ', 'and_doctor'), r);
+      for (const [i, [m, words, lang]] of [['11 w nos', 'w nos', 'ar'], ['3a 11 ya habibi', 'habibi', 'ar'], ['3a 11 ya habibi 2', 'bokra', 'ar']].entries()) { const u = S + 'd3' + i; await say(u, 'بدي موعد', g('book')); r = await say(u, m, d(mon, i ? '11:00' : '11:30', words)); const [p] = await q('select wanted_date from pending_actions where user_ref=$1', [u]);
+        ok(`"${m}" with a made-up day (${words}): asks for the day`, is(r, lang, 'missing', { missing: `أي يوم، ومع مين: ${HA} أو ${KA}` }) && p.wanted_date === null, r); } },
     async yes() { const [{ sat }] = await q("select to_char($1::date+1,'YYYY-MM-DD') sat", [fri]);
       await Promise.all(['sa7', 'صح', 'مظبوط', 'mazbout', 'eee', 'eeh', 'إييه', 'akid', 'أكيد', 'tamem', 'تمام', 'ok'].map(async (m, i) => { const u = S + 'y' + i, tm = `${String(9 + (i >> 1)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`;
         await say(u, `السبت ${tm} مع حداد`, g('book', sat, tm, 'haddad')); const r1 = await say(u, m + ' bas la7za', g('unclear')), n1 = await booked(u), r2 = await say(u, m);
