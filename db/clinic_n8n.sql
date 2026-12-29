@@ -27,6 +27,14 @@ CREATE TABLE IF NOT EXISTS pending_actions (
 -- true: we only offered an appointment ("would you like one?"), the user has not asked for anything yet.
 ALTER TABLE pending_actions ADD COLUMN IF NOT EXISTS offered boolean NOT NULL DEFAULT false;
 
+-- The language of the last reply to each user, so that "11" or "ok" never switches the language.
+CREATE TABLE IF NOT EXISTS user_languages (
+  channel  text NOT NULL,
+  user_ref text NOT NULL,
+  lang     text NOT NULL CHECK (lang IN ('ar', 'en')),
+  PRIMARY KEY (channel, user_ref)
+);
+
 CREATE TABLE IF NOT EXISTS workflow_errors (
   id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   workflow_name text,

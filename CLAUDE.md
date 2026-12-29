@@ -6,13 +6,18 @@ Text-only appointment assistant: free times, book, cancel, in English and Lebane
 Chat Trigger -> Normalize -> dedup + load pending action and opening hours -> emergency and yes/no check (code) -> Gemini -> validate (code) -> SQL -> Write reply -> clinic-send
 
 - **Gemini** (`gemini-3.5-flash-lite`, free tier) only returns `{intent, date, time, doctor}`. It never writes replies or SQL.
-  - Intents: book, cancel, availability, greeting, how_are_you, thanks, identity, medical, emergency, price, clinic_info, hours, off_topic, unclear.
+  - Intents: book, cancel, availability, my_appointments, greeting, how_are_you, thanks, identity, medical, emergency, price, clinic_info, hours, off_topic, unclear.
   - doctor: haddad | khoury | null.
 - **Postgres functions** do the booking: `get_free_slots`, `book_appointment`, `cancel_appointment`. Clinic hours live only in `clinic_slots`: Mon-Sat 09:00-17:00, 30-minute slots, Asia/Beirut.
 - **All patient texts are in one node, `Write reply`** (3 random variations; 2 for slot_taken). Other nodes only pass a message key and values. Only exception: the crash text, in `Crash reply`.
 - **Emergencies**: face swelling, trouble breathing and heavy bleeding are caught by word patterns in `Check confirmation`, before Gemini, in English, Arabic and Arabizi. Gemini judges everything else that may be urgent.
 - **Offers**: a text that ends by offering an appointment carries the invisible marker `{offer}`. It is stored as a pending row with `offered = true`; only a yes right after it starts a booking (asks day, time, doctor). Any other reply clears it.
 - **"مواعيدي" / "my appointments"** lists the user's upcoming appointments. Matched by code, not Gemini, because the crash text tells patients to send it.
+- **Questions about an existing booking** ("emta maw3ade?", "shu hajzet?", "ana mn shiy hajzet 3ala 11 w nos nseet?") list the appointments, and say so if there is none at that time. Caught by patterns in `Check confirmation`; Gemini's `my_appointments` covers other wordings. The answer never offers a new booking; an open question is asked again after the list.
+- **Only what the patient said**: `Check confirmation` reads the times, day words and doctor names in the message (`given`). `Validate Gemini JSON` drops any value from Gemini that has no basis there, and asks again. Exact times ("w nos", "وربع", "ella rebe3", 11:10) come from the code, never rounded. Gemini is not sent the earlier values: it copied them into its answers.
+- A time picked from the free times just shown is booked on the day of that list (named in the list and in the confirmation).
+- **Yes**: `YES` words count for offers and confirmations. `YES_CONFIRM` (sa7, mazbout, tamem, ok...) counts only while a confirmation is open and only as the whole message. With a question mark nothing is a yes.
+- **Language**: the last reply's language is kept in `user_languages`, so "eee", "11" or "ok" never switches it. An Arabic conversation switches to English only on a word of the `ENGLISH` list.
 - **Opening hours**: change them only in `clinic_slots`. `Check confirmation` turns them into one value, `hours_text`, used by every text (`{hours}`) and by the Gemini prompt.
 - **Sender ID**: a message without a session ID is rejected right after `Normalize` (nothing stored, no Gemini). Otherwise all such senders would share the user `chat:undefined`.
 - **Crashes** of any clinic-main node go to `Read crash -> Log crash -> Crash reply`. `Log crash` calls clinic-error, because n8n no longer sees these runs as failed.
@@ -28,14 +33,14 @@ Chat Trigger -> Normalize -> dedup + load pending action and opening hours -> em
 - Database data: Docker volume `dental_booking_pgdata`, Compose project `dental-booking-demo` (both fixed in `db/docker-compose.yml`). Keep both names, or Compose starts an empty database. **Never use `docker compose down -v`**: it deletes all data.
 - Start or update the database: `docker compose up -d --wait` from `db/`. Never from the old scratch folder: that would move the container's file mounts back there.
 - Database: container `dental-booking-db`, database `dental_demo`, user `dental`, `127.0.0.1:5433`. From n8n: `host.docker.internal:5433`.
-- Tables: doctors, appointments, processed_messages, pending_actions, workflow_errors. A chat user is `chat:<sessionId>` in `appointments.patient_ref`.
+- Tables: doctors, appointments, processed_messages, pending_actions, user_languages, workflow_errors. A chat user is `chat:<sessionId>` in `appointments.patient_ref`.
 - n8n credentials: `Clinic Postgres` and `Google Gemini(PaLM) Api account`.
 - Not ours, do not touch: `cedar-postgres` (port 5432), credential `Postgres account`, containers `n8n_before_limit` and `n8n_old_20261229`, and the other 12 workflows.
 
 ## Files
 This folder (`Desktop\dental-clinic-bot`) is the project. Run every command below from here, in Git Bash.
 - `workflows/`: `clinic-main.json`, `clinic-send.json`, `clinic-error.json`, same nodes as in n8n. Export again after editing in the UI.
-- `db/`: `docker-compose.yml`, `.env` (password, never commit), `.env.example`, `schema.sql`, `functions.sql`, `clinic_n8n.sql` (pending_actions, workflow_errors; safe to re-run), `README.md` (SQL queries, credential settings). A new, empty volume loads all three SQL files by itself.
+- `db/`: `docker-compose.yml`, `.env` (password, never commit), `.env.example`, `schema.sql`, `functions.sql`, `clinic_n8n.sql` (pending_actions, user_languages, workflow_errors; safe to re-run), `README.md` (SQL queries, credential settings). A new, empty volume loads all three SQL files by itself.
 - `tests/`: see below.
 - `backups/`: dumps and n8n exports, ignored by git. Copy them to another disk now and then: they are only on this PC.
 - Older copies, kept on purpose: `Desktop\workflows`, `Desktop\n8n-backup-*` and the old Claude scratch folder. Do not edit them.
@@ -71,7 +76,7 @@ Import overwrites the workflow and unpublishes it. No restart is needed; wait un
 Dates are counted from today in Beirut (`tests/dates.js`); nothing to update. Only the database tests use fixed 2035 dates, with a frozen clock.
 
 Isolated, safe at any time:
-1. `node tests/offline.js`: checks every text, the offer markers and that every node has a crash path. `node tests/emergency.js`: the emergency patterns. No n8n, database or Gemini.
+1. `node tests/offline.js`: checks every text, the offer markers and that every node has a crash path. `node tests/emergency.js`: the emergency patterns. `node tests/messages.js`: exact patient messages (times, corrections, yes words, language, questions about a booking), also with a wrong Gemini answer. No n8n, database or Gemini.
 2. `bash tests/fake-gemini/run.sh` (under 2 minutes): the real workflows in a throwaway n8n and Postgres (`cltest-*`) with a scripted Gemini. Covers Gemini failures, invalid JSON, expiry, security. Removes everything afterwards.
 3. From `db/`: `MSYS_NO_PATHCONV=1 docker compose exec -T db bash /tests/run_tests.sh`: booking functions, in a throwaway database.
 
@@ -98,7 +103,8 @@ Against the real n8n, database and Gemini (ask first; the chat is public while p
 Three workflows, doctor field, friendly texts, new intents. Project moved to this folder on the same database volume; dump and restore verified.
 Then: offers, opening hours, emergencies in code, "my appointments", crash text. Applied to the real n8n and database.
 Then: messages without a sender rejected, opening hours in one value, clinic_info wording (owner's exact sentence, although "تسأل" is masculine).
-Last run: offline 248 texts, emergency 101, database 63, fake Gemini 112, live 77, expiry 1, all passed. live-gemini-failure.js was not run.
+Then, after the owner's test chat (session 31f12): questions about an existing booking, only values the patient gave, more yes words, language memory, exact times. 11 messages in the fake Gemini suite now name the doctor or day that its Gemini answers with, and "ok" became a yes (owner agreed).
+Last run: offline 260 texts, emergency 101, messages 348, database 63, fake Gemini 144, all passed. Live: 88 of 90, expiry 1 passed. The two: an English reply to "nhar l tanen" (fixed afterwards, not run live again) and Gemini calling gibberish off_topic instead of unclear (open). live-gemini-failure.js was not run.
 
 ## Next
 - Owner: a native speaker reviews `Write reply`, above all medical and emergency. The extra variations for medical, emergency, price, clinic_info and off_topic, and their English, were not approved one by one.
