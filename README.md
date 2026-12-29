@@ -56,11 +56,11 @@ Last run: 29 December 2026.
 | Times, days and follow-up questions | none, the test gives its answer | 573 passed |
 | Booking functions in PostgreSQL | none | 63 passed |
 | Full workflows in a throwaway n8n and database | **fake Gemini** with scripted answers | 166 passed |
-| Live tests, on an **earlier version** | **real Gemini** | 88 of 90 passed |
+| Live tests on the running n8n, including the 10-minute expiry | **real Gemini** | 96 of 97 passed |
 
-About the two live failures: one was an English reply to an Arabizi message. It was fixed later, but that live test was not run again. The other is still open: random letters are treated as "off topic" instead of "not understood".
+The one live failure: for "l jem3a" (Friday), Gemini chose the Friday one week too late. Two other messages with the same word in the same run got the right Friday. The code does not catch this yet, but the reply always shows the date, and nothing is booked without a clear yes.
 
-The current version has been tried by hand with the real Gemini, but the full live tests have not been run on it.
+Gemini's answers can change from run to run, so another live run may give a slightly different result.
 
 ## Known limitations
 
@@ -69,6 +69,7 @@ The current version has been tried by hand with the real Gemini, but the full li
 - It cannot move an appointment. The user has to cancel it and book again.
 - It does not know public holidays. Every Monday to Saturday counts as open.
 - Impossible times such as "168" are ignored, and the bot asks for the time again.
+- Gemini can sometimes pick the right weekday in the wrong week. The confirmation shows the date, so the user should check it.
 - Arabizi has many spellings, so some messages will be misunderstood. The confirmation step is there to catch this.
 - The emergency check uses word patterns and an AI model. It can miss something, and it is not a medical tool.
 - The Arabic texts still need a full review by a native speaker who did not work on the project.

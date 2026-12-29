@@ -106,5 +106,5 @@ Against the real n8n, database and Gemini (ask first; the chat is public while p
 
 ## Status (29 Dec 2026)
 Last run on the current workflows: offline 330 texts, emergency 101, messages 397, details 573, database 63, fake Gemini 166, all passed.
-Live tests with the real Gemini, on an earlier version: 88 of 90, expiry 1 passed. One failure was fixed afterwards; the other is open (gibberish is called off_topic instead of unclear). Not run live again since; the owner tested the current version by hand.
+Live tests with the real Gemini on the same workflows: 96 of 97 (live.js 95 of 96, expiry 1 of 1). Open: for "bade maw3ad l jem3a 11 ella rebe3 ma3 7addad" Gemini gave the Friday a week later; the code does not check a weekday against its date.
 History and next steps are in `CLAUDE.local.md`.
