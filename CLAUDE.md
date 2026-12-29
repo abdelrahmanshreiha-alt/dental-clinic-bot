@@ -12,6 +12,7 @@ Chat Trigger -> Normalize -> dedup + load pending action and opening hours -> em
 - **All patient texts are in one node, `Write reply`** (3 random variations; 2 for slot_taken). Other nodes only pass a message key and values. Only exception: the crash text, in `Crash reply`.
 - **Emergencies**: face swelling, trouble breathing and heavy bleeding are caught by word patterns in `Check confirmation`, before Gemini, in English, Arabic and Arabizi. Gemini judges everything else that may be urgent.
 - **Offers**: a text that ends by offering an appointment carries the invisible marker `{offer}`. It is stored as a pending row with `offered = true`; only a yes right after it starts a booking (asks day, time, doctor). Any other reply clears it.
+- **"مواعيدي" / "my appointments"** lists the user's upcoming appointments. Matched by code, not Gemini, because the crash text tells patients to send it.
 - **Opening hours** answers are read from `clinic_slots` with every message. The texts day_closed and outside_hours, and the Gemini prompt, still have 09:00-17:00 written out.
 - **Crashes** of any clinic-main node go to `Read crash -> Log crash -> Crash reply`. `Log crash` calls clinic-error, because n8n no longer sees these runs as failed.
 

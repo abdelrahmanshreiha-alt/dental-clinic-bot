@@ -23,6 +23,8 @@ if (!TEXTS.clinic_info.ar.some((s) => s.includes('العيادة بتعطيك ه
 const wf = JSON.parse(require('fs').readFileSync(__dirname + '/../workflows/clinic-main.json')), crash = wf.nodes.find((x) => x.name === 'Crash reply')?.parameters.assignments.assignments[0].value ?? '';
 if (!/[\u0600-\u06FF]{3}/.test(crash) || !/[a-z]{3}/i.test(crash) || crash.length > 330) err('crash text must be short, Arabic and English:', crash);
 if (/error|workflow|booked|cancelled|nothing was changed|تم الحجز|حجزنا|ما تغي|ما انحجز/i.test(crash) || masc.test(crash)) err('crash text claims too much or is masculine:', crash);
+if (/\p{Extended_Pictographic}|[?؟]/u.test(crash)) err('crash text: no emoji and no question', crash);
+if (!crash.includes('«مواعيدي»') || !crash.includes('"my appointments"')) err('crash text must say how to check', crash);
 const safe = ['When chat message received', 'Is it new?', 'Ignore duplicate', 'Confirmed?', 'Next step', 'Ask Gemini', 'About', 'Read crash', 'Log crash', 'Crash reply'];
 for (const x of wf.nodes) if (!safe.includes(x.name) && !(x.onError === 'continueErrorOutput' && wf.connections[x.name]?.main[1]?.[0]?.node === 'Read crash')) err(`a crash in "${x.name}" would show "Error in workflow"`);
 // the matcher itself must reject wrong facts
