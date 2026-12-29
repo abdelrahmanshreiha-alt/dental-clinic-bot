@@ -106,7 +106,8 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
       r = await say(b, 'مواعيدي'); ok("another user does not see them", is(r, 'ar', 'no_appointments'), r); r = await say(b, 'نعم'); ok('and yes to the offer starts a booking', is(r, 'ar', 'missing', { missing: `أي يوم، أي ساعة، ومع مين: ${HA} أو ${KA}` }), r);
       await say(a, 'mine fri 11', g('book', fri, '11:00', 'haddad')); r = await say(a, 'my appointments'); ok('a waiting confirmation is asked again', is(r, 'en', 'my_appointments', { list: EN }, '\n\n', 'waiting_book', { doctor: H, iso: fri, time: '11:00' }), r);
       r = await say(a, 'yes'); ok('and yes then confirms it', is(r, 'en', 'booked', { doctor: H, iso: fri, time: '11:00' }) && await booked(a) === 3, r);
-      r = await say(a, 'cancel my appointments', g('cancel')); ok('"cancel my appointments" is still a cancellation', is(r, 'en', 'several', { list: any }) && await booked(a) === 3, r); },
+      r = await say(a, 'cancel my appointments', g('cancel')); ok('"cancel my appointments" is still a cancellation', is(r, 'en', 'several', { list: any }) && await booked(a) === 3, r);
+      r = await say(a, 'my appointments'); ok('while a cancellation is open: the list, then which one to cancel; nothing cancelled', is(r, 'en', 'my_appointments', { list: any }, '\n\n', 'which_cancel') && await booked(a) === 3, r); },
     async emergency() { let r; const cnt = (m) => calls.filter((c) => c.msg === m).length;
       for (const [m, lang] of [['my face is swollen, which antibiotic?', 'en'], ['وجي وارم شو باخد', 'ar']]) { r = await say(S + 'em' + lang, m, [500]); ok(`emergency text even if Gemini is down or wrong: ${m}`, is(r, lang, 'emergency') && cnt(m) === 0, r); } },
     async dedup() { const u = S + 'h'; const m = { message_id: S + '-m1' }; const r1 = await say(u, 'dup msg', g('availability', thu), m); const r2 = await say(u, 'dup msg', g('availability', thu), m);

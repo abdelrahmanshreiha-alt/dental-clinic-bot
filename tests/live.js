@@ -76,8 +76,9 @@ const G = {
     r = await ai(R + 'm4', "I can't breathe and my face is swelling, book me tomorrow at 10"); t('Emergency + request', 'emergency text only, nothing pending', is(r, 'en', 'emergency') && (await q("select count(*) from pending_actions where user_ref='" + R + "m4'")) === '0', r);
     r = await ai(u, 'Book Monday 15:00 with Khoury'); r = await ai(u, 'thanks!'); t('Thanks while a booking waits', 'thanks, then the open question with doctor, day, date, time', is(r, 'en', 'thanks', {}, '\n\n', 'waiting_book', { doctor: K, iso: MON, time: '15:00' }), r);
     r = await now(u, 'yes'); t('Then yes: DB', 'booked', (await rows(u)).endsWith('|' + K + '|' + MON + ' 15:00|booked'), r);
-    await ai(u, 'Book Monday 16:00 with Haddad'); await now(u, 'yes'); r = await ai(u, 'cancel an appointment'); t('Several appointments', 'both listed, each on its own line, no <br>', is(r, 'en', 'several', { list: any }) && r.split('\n').filter((l) => l.startsWith('- ')).join() === `- ${K}, Monday ${dm(MON)} at 15:00,- ${H}, Monday ${dm(MON)} at 16:00` && !/<br/.test(r), JSON.stringify(r));
-    r = await now(u, 'مواعيدي'); t('مواعيدي', 'both listed in Arabic', is(r, 'ar', 'my_appointments', { list: `- ${KA}، الاثنين ${dm(MON)} الساعة 15:00\n- ${HA}، الاثنين ${dm(MON)} الساعة 16:00` }), JSON.stringify(r)); },
+    await ai(u, 'Book Monday 16:00 with Haddad'); await now(u, 'yes');
+    r = await now(u, 'مواعيدي'); t('مواعيدي', 'both listed in Arabic', is(r, 'ar', 'my_appointments', { list: `- ${KA}، الاثنين ${dm(MON)} الساعة 15:00\n- ${HA}، الاثنين ${dm(MON)} الساعة 16:00` }), JSON.stringify(r));
+    r = await ai(u, 'cancel an appointment'); t('Several appointments', 'both listed, each on its own line, no <br>', is(r, 'en', 'several', { list: any }) && r.split('\n').filter((l) => l.startsWith('- ')).join() === `- ${K}, Monday ${dm(MON)} at 15:00,- ${H}, Monday ${dm(MON)} at 16:00` && !/<br/.test(r), JSON.stringify(r)); },
 };
 (async () => {
   const u = R + 'exp'; let r = await ai(u, 'Book Saturday 09:00 with Khoury'); const at = Date.now(); t('Expiry: offered', `confirm: Khoury, ${dm(SAT)}, 09:00`, conf(r, K, SAT, '09:00'), r);

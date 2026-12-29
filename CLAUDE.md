@@ -96,12 +96,15 @@ Against the real n8n, database and Gemini (ask first; the chat is public while p
 
 ## Done (29 Dec 2026)
 Three workflows, doctor field, friendly texts, new intents. Project moved to this folder on the same database volume; dump and restore verified.
-Last run, after the move: offline 236 texts, database 61, fake Gemini 68, live 68, expiry 1, all passed. live-gemini-failure.js was not run.
+Then: offers, opening hours, emergencies in code, "my appointments", crash text. Applied to the real n8n and database.
+Last run: offline 248 texts, emergency 101, database 63, fake Gemini 102, expiry 1, all passed. Live: 74 passed, 2 failed:
+- "hi, how are you?": Gemini answered greeting instead of how_are_you. Harmless; not fixed.
+- "مواعيدي": the test sent it while a cancellation was open. The step was moved; not run live again since.
+live-gemini-failure.js was not run.
 
 ## Next
-- Decide: "yes" after an offer ("بدك موعد؟") currently gets "not understood"; it should start a booking.
-- Decide: "What are your opening hours?" currently gets "we don't have that information"; it should give the hours.
+- Decide: run live.js once more, and whether to make the prompt clearer for "hi, how are you?".
+- The hours in day_closed, outside_hours and the Gemini prompt are still written out; change them together with `clinic_slots`.
 - Owner: a native speaker reviews `Write reply`, above all medical and emergency. The extra variations for medical, emergency, price, clinic_info and off_topic, and their English, were not approved one by one.
 - Owner: check the chat and its line breaks in the n8n editor; check the real Gemini quota in AI Studio.
-- A workflow crash shows the patient only "Error in workflow", in English.
 - Later: WhatsApp, voice, photos. Not started.
