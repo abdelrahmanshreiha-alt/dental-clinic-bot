@@ -13,7 +13,8 @@ Chat Trigger -> Normalize -> dedup + load pending action and opening hours -> em
 - **Emergencies**: face swelling, trouble breathing and heavy bleeding are caught by word patterns in `Check confirmation`, before Gemini, in English, Arabic and Arabizi. Gemini judges everything else that may be urgent.
 - **Offers**: a text that ends by offering an appointment carries the invisible marker `{offer}`. It is stored as a pending row with `offered = true`; only a yes right after it starts a booking (asks day, time, doctor). Any other reply clears it.
 - **"مواعيدي" / "my appointments"** lists the user's upcoming appointments. Matched by code, not Gemini, because the crash text tells patients to send it.
-- **Opening hours** answers are read from `clinic_slots` with every message. The texts day_closed and outside_hours, and the Gemini prompt, still have 09:00-17:00 written out.
+- **Opening hours**: change them only in `clinic_slots`. `Check confirmation` turns them into one value, `hours_text`, used by every text (`{hours}`) and by the Gemini prompt.
+- **Sender ID**: a message without a session ID is rejected right after `Normalize` (nothing stored, no Gemini). Otherwise all such senders would share the user `chat:undefined`.
 - **Crashes** of any clinic-main node go to `Read crash -> Log crash -> Crash reply`. `Log crash` calls clinic-error, because n8n no longer sees these runs as failed.
 
 | Workflow | ID | State |
@@ -75,10 +76,9 @@ Isolated, safe at any time:
 3. From `db/`: `MSYS_NO_PATHCONV=1 docker compose exec -T db bash /tests/run_tests.sh`: booking functions, in a throwaway database.
 
 Against the real n8n, database and Gemini (ask first; the chat is public while published):
-1. Publish clinic-main, then `node tests/live.js` (about 7 minutes, 6 s between calls).
-2. `node tests/live-expiry.js`: right after live.js; waits until 10 minutes have passed.
-3. `node tests/live-gemini-failure.js`: only while a copy with a wrong model name is imported. Restore the real file afterwards. Test 2 above covers the same case without this.
-4. Unpublish clinic-main. Delete only rows whose user starts with `test-` (`chat:test-` in appointments).
+1. `bash tests/live.sh` (about 11 minutes): publishes clinic-main, runs `live.js` (6 s between calls) and `live-expiry.js`, and always unpublishes again, also when it fails or is killed. It lists the rows it made and deletes nothing.
+2. Show the owner those rows, then delete only the ones whose user starts with `test-` (`chat:test-` in appointments). Rows of other sessions are not ours.
+3. `node tests/live-gemini-failure.js`: only while a copy with a wrong model name is imported. Restore the real file afterwards. The fake Gemini suite covers the same case without this.
 
 ## Rules we agreed on
 - Never delete, overwrite or restart anything without asking. Back up first. Never delete data we did not create.
@@ -97,14 +97,10 @@ Against the real n8n, database and Gemini (ask first; the chat is public while p
 ## Done (29 Dec 2026)
 Three workflows, doctor field, friendly texts, new intents. Project moved to this folder on the same database volume; dump and restore verified.
 Then: offers, opening hours, emergencies in code, "my appointments", crash text. Applied to the real n8n and database.
-Last run: offline 248 texts, emergency 101, database 63, fake Gemini 102, expiry 1, all passed. Live: 74 passed, 2 failed:
-- "hi, how are you?": Gemini answered greeting instead of how_are_you. Harmless; not fixed.
-- "مواعيدي": the test sent it while a cancellation was open. The step was moved; not run live again since.
-live-gemini-failure.js was not run.
+Then: messages without a sender rejected, opening hours in one value, clinic_info wording (owner's exact sentence, although "تسأل" is masculine).
+Last run: offline 248 texts, emergency 101, database 63, fake Gemini 112, live 77, expiry 1, all passed. live-gemini-failure.js was not run.
 
 ## Next
-- Decide: run live.js once more, and whether to make the prompt clearer for "hi, how are you?".
-- The hours in day_closed, outside_hours and the Gemini prompt are still written out; change them together with `clinic_slots`.
 - Owner: a native speaker reviews `Write reply`, above all medical and emergency. The extra variations for medical, emergency, price, clinic_info and off_topic, and their English, were not approved one by one.
 - Owner: check the chat and its line breaks in the n8n editor; check the real Gemini quota in AI Studio.
 - Later: WhatsApp, voice, photos. Not started.
