@@ -11,3 +11,6 @@ n8n-backup-*/
 dental_demo*.sql
 
 node_modules/
+
+# Private notes
+CLAUDE.local.md

@@ -34,22 +34,22 @@ Chat Trigger -> Normalize -> dedup + load pending action and opening hours -> em
 | clinic-error | `clinicError00001` | published; logs crashes to `workflow_errors`; called by clinic-main, and by n8n itself for published runs. Must stay published |
 
 ## Containers and database
-- n8n: container `n8n` (3.4.1, port 5678), project ID `fjkXwvin56v0Nn0t`. One production execution at a time.
+- n8n: container `n8n` (3.4.1, port 5678), project ID in `CLAUDE.local.md`. One production execution at a time.
 - Database data: Docker volume `dental_booking_pgdata`, Compose project `dental-booking-demo` (both fixed in `db/docker-compose.yml`). Keep both names, or Compose starts an empty database. **Never use `docker compose down -v`**: it deletes all data.
-- Start or update the database: `docker compose up -d --wait` from `db/`. Never from the old scratch folder: that would move the container's file mounts back there.
+- Start or update the database: `docker compose up -d --wait` from `db/`. Never from a copy of this folder: that would move the container's file mounts there.
 - Database: container `dental-booking-db`, database `dental_demo`, user `dental`, `127.0.0.1:5433`. From n8n: `host.docker.internal:5433`.
 - Tables: doctors, appointments, processed_messages, pending_actions, user_languages, workflow_errors. A chat user is `chat:<sessionId>` in `appointments.patient_ref`.
 - n8n credentials: `Clinic Postgres` and `Google Gemini(PaLM) Api account`.
-- Not ours, do not touch: `cedar-postgres` (port 5432), credential `Postgres account`, containers `n8n_before_limit` and `n8n_old_20261229`, and the other 12 workflows.
+- Other containers, credentials and workflows on this n8n are not ours: do not touch them. They are listed in `CLAUDE.local.md`.
 
 ## Files
-This folder (`Desktop\dental-clinic-bot`) is the project. Run every command below from here, in Git Bash.
+This folder is the project. Run every command below from here, in Git Bash.
 - `workflows/`: `clinic-main.json`, `clinic-send.json`, `clinic-error.json`, same nodes as in n8n. Export again after editing in the UI.
 - `db/`: `docker-compose.yml`, `.env` (password, never commit), `.env.example`, `schema.sql`, `functions.sql`, `clinic_n8n.sql` (pending_actions, user_languages, workflow_errors; safe to re-run), `README.md` (SQL queries, credential settings). A new, empty volume loads all three SQL files by itself.
 - `tests/`: see below.
 - `backups/`: dumps and n8n exports, ignored by git. Copy them to another disk now and then: they are only on this PC.
-- Older copies, kept on purpose: `Desktop\workflows`, `Desktop\n8n-backup-*` and the old Claude scratch folder. Do not edit them.
-- Local git repository, no remote. `.gitignore` covers `.env`, backups and dumps.
+- `CLAUDE.local.md`: private notes (this PC, history, to-dos), never commit. Read it too.
+- `.gitignore` covers `.env`, backups and dumps.
 
 ## Back up (before every change)
 ```bash
@@ -72,7 +72,7 @@ docker rm -f -v clinic-restore-check
 If `db/clinic_n8n.sql` changed, load it first (safe to re-run): `docker exec -i dental-booking-db sh -c 'psql -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d $POSTGRES_DB' < db/clinic_n8n.sql`
 ```bash
 docker cp workflows/clinic-main.json n8n:/tmp/clinic-main.json
-docker exec n8n n8n import:workflow --input=/tmp/clinic-main.json --projectId=fjkXwvin56v0Nn0t
+docker exec n8n n8n import:workflow --input=/tmp/clinic-main.json --projectId="$N8N_PROJECT_ID"     # value in CLAUDE.local.md
 docker exec n8n n8n publish:workflow --id=clinicMain000001     # unpublish:workflow turns the chat off
 ```
 Import overwrites the workflow and unpublishes it. No restart is needed; wait until a POST to the webhook returns 200 (GET is always 404).
@@ -104,18 +104,7 @@ Against the real n8n, database and Gemini (ask first; the chat is public while p
 - A greeting with a request is treated as the request.
 - Never change a test or expected result to make it pass. After a booking or cancellation, check the database row. Respect free-tier limits.
 
-## Done (29 Dec 2026)
-Three workflows, doctor field, friendly texts, new intents. Project moved to this folder on the same database volume; dump and restore verified.
-Then: offers, opening hours, emergencies in code, "my appointments", crash text. Applied to the real n8n and database.
-Then: messages without a sender rejected, opening hours in one value, clinic_info wording (owner's exact sentence, although "تسأل" is masculine).
-Then, after the owner's test chat (session 31f12): questions about an existing booking, only values the patient gave, more yes words, language memory, exact times. 11 messages in the fake Gemini suite now name the doctor or day that its Gemini answers with, and "ok" became a yes (owner agreed).
-Then: day_text (owner's rule). Not yet run against the real Gemini.
-Then, after the second test chat (session f7c16; its "two replies" were two texts glued together in one message): details checked at once, "now" is today, next free day, one question per reply, no repeated variation. Texts approved by the owner. Imported into the real n8n (unpublished) and the two new columns added to the real database on 29 Dec 2026.
-Last run: offline 330 texts, emergency 101, messages 397, details 573, database 63, fake Gemini 166, all passed. Not run live.
-Earlier run: offline 260 texts, emergency 101, messages 397, database 63, fake Gemini 149, all passed. Before day_text, live: 88 of 90, expiry 1 passed. The two: an English reply to "nhar l tanen" (fixed afterwards, not run live again) and Gemini calling gibberish off_topic instead of unclear (open). live-gemini-failure.js was not run.
-
-## Next
-- Possible step 2, not decided: Gemini writes greetings, small talk and questions for missing details from the last 10 messages, with `{placeholders}` filled in by code. Needs message storage with a real 24-hour deletion (n8n executions and backups keep messages too).
-- Owner: a native speaker reviews `Write reply`, above all medical and emergency. The extra variations for medical, emergency, price, clinic_info and off_topic, and their English, were not approved one by one.
-- Owner: check the chat and its line breaks in the n8n editor; check the real Gemini quota in AI Studio.
-- Later: WhatsApp, voice, photos. Not started.
+## Status (29 Dec 2026)
+Last run on the current workflows: offline 330 texts, emergency 101, messages 397, details 573, database 63, fake Gemini 166, all passed.
+Live tests with the real Gemini, on an earlier version: 88 of 90, expiry 1 passed. One failure was fixed afterwards; the other is open (gibberish is called off_topic instead of unclear). Not run live again since; the owner tested the current version by hand.
+History and next steps are in `CLAUDE.local.md`.
