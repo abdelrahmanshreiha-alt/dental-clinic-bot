@@ -2,7 +2,7 @@
 // No n8n, database or Gemini: the Gemini answer is given by the test, also a wrong one.
 const wf = JSON.parse(require('fs').readFileSync(__dirname + '/../workflows/clinic-main.json')), code = (n) => wf.nodes.find((x) => x.name === n).parameters.jsCode;
 const H = 'Dr. Demo Haddad', K = 'Dr. Demo Khoury', TODAY = '2026-12-29', WED = '2026-12-30', THU = '2026-12-31';
-const hours = [1, 2, 3, 4, 5, 6].map((dow) => ({ dow, open: '09:00', close: '17:00' }));
+const hours = [1, 2, 3, 4, 5, 6].map((dow) => ({ dow, open: '09:00', close: '17:00', starts: Array.from({ length: 16 }, (_, i) => `${String(9 + (i >> 1)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`) }));
 const node = (name, nodes, input) => new Function('$', '$input', '$runIndex', code(name))((n) => { const f = () => ({ json: nodes[n] }); return { first: f, last: f }; }, { first: () => ({ json: input }) }, 0)[0].json;
 const check = (text, { pending = null, lang = null } = {}) => node('Check confirmation', { Normalize: { channel: 'chat', from: 'u', type: 'text', text } }, { pending, lang, hours, doctors: [H, K], today: TODAY, weekday: 'Tuesday', now_time: '19:10' });
 const request = (text, o) => node('Build Gemini request', {}, check(text, o));
@@ -67,5 +67,5 @@ for (const [m, t] of [['11 w nos', '11:30'], ['11 ونص', '11:30'], ['١١ ون
   const [hh] = t.split(':'); for (const g of [t, null, `${hh}:00`, '10:00']) same(`exact time: ${m}, Gemini says ${g}`, (gemini(m, ['book', null, g], { pending: { ...collecting, wanted_date: WED, wanted_time: null } }).want ?? {}).time, t); }
 for (const [m, g] of [['11', '11:00'], ['sa3a 11', '11:00'], ['bokra 11', '11:00'], ['الساعة 3', '15:00'], ['3 pm', '15:00'], ['8 pm', '20:00'], ['tlete', '15:00'], ['الساعة تلاتة', '15:00'], ['at noon', '12:00'], ['1630', '16:30'], ['3al 11', '11:00'], ['عال11', '11:00'], ['بكرا عالعشرة', '10:00']]) same(`plain time: ${m}`, gemini(m, ['book', null, g], { pending: { ...collecting, wanted_date: WED, wanted_time: null } }).want?.time, g);
 same('"11" is never made into another time', gemini('11', ['book', null, '11:30'], { pending: { ...collecting, wanted_date: WED, wanted_time: '09:00' } }).want?.time, null);
-{ const r = gemini('11 w rebe3', ['book', THU, '11:15'], { pending: confirm }); ok('"w rebe3" is a quarter past, not a day: the made-up day is not used', r.say?.[0].missing?.join() === 'day' && r.save?.wanted_time === '11:15', brief(r)); }
+{ const r = gemini('11 w rebe3', ['book', THU, '11:15'], { pending: confirm }); ok('"w rebe3" is a quarter past, not a day: the made-up day is not used; 11:15 is not a slot', r.say?.[0].key === 'time_between' && r.say[0].time === '11:15' && r.say[0].missing.join() === 'day,time' && r.save?.wanted_date === null && r.save.wanted_time === null, brief(r)); }
 console.log(`${n} message checks, ${bad} problems`); process.exitCode = bad ? 1 : 0;

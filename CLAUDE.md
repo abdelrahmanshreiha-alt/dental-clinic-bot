@@ -9,9 +9,13 @@ Chat Trigger -> Normalize -> dedup + load pending action and opening hours -> em
   - Intents: book, cancel, availability, my_appointments, greeting, how_are_you, thanks, identity, medical, emergency, price, clinic_info, hours, off_topic, unclear.
   - doctor: haddad | khoury | null.
 - **Postgres functions** do the booking: `get_free_slots`, `book_appointment`, `cancel_appointment`. Clinic hours live only in `clinic_slots`: Mon-Sat 09:00-17:00, 30-minute slots, Asia/Beirut.
-- **All patient texts are in one node, `Write reply`** (3 random variations; 2 for slot_taken). Other nodes only pass a message key and values. Only exception: the crash text, in `Crash reply`.
+- **All patient texts are in one node, `Write reply`** (3 variations, 2 for the less common ones, picked at random but never the one this user saw last: `user_languages.last_texts`). Other nodes only pass a message key and values. Only exception: the crash text, in `Crash reply`.
 - **Emergencies**: face swelling, trouble breathing and heavy bleeding are caught by word patterns in `Check confirmation`, before Gemini, in English, Arabic and Arabizi. Gemini judges everything else that may be urgent.
 - **Offers**: a text that ends by offering an appointment carries the invisible marker `{offer}`. It is stored as a pending row with `offered = true`; only a yes right after it starts a booking (asks day, time, doctor). Any other reply clears it.
+- **Checked at once**: `Validate Gemini JSON` checks a time as soon as it is given, also before the day is known: `time_outside` (first and last appointment) or `time_between` (closest slots). A bad value is never saved. A day with nothing free says why: `closed_day`, `full_day` or `today_over` (only when today's last slot has passed). With a bad time too, `also_outside` comes first.
+- **Next free day**: those three texts offer it and store it in `pending_actions.next_date`. A yes right after only picks that day (free times or the usual confirmation follow, without Gemini); a no asks for another day; any other reply forgets it.
+- **"hl2", "b3ed shoy", "هلق", "right now"** mean today, decided by code (`given.now`). A named day wins. "هلا" is left out: it also means hello.
+- **One question per reply**: while a booking or cancellation is open, a question gets its `*_open` text (no question of its own), then the open question in the same paragraph (`back_to_booking`). `got_it` replaces `missing` once something is known, and repeats it.
 - **"مواعيدي" / "my appointments"** lists the user's upcoming appointments. Matched by code, not Gemini, because the crash text tells patients to send it.
 - **Questions about an existing booking** ("emta maw3ade?", "shu hajzet?", "ana mn shiy hajzet 3ala 11 w nos nseet?") list the appointments, and say so if there is none at that time. Caught by patterns in `Check confirmation`; Gemini's `my_appointments` covers other wordings. The answer never offers a new booking; an open question is asked again after the list.
 - **Only what the patient said**: `Check confirmation` reads the times and doctor names in the message (`given`). `Validate Gemini JSON` drops any value from Gemini that has no basis there, and asks again. Exact times ("w nos", "وربع", "ella rebe3", 11:10) come from the code, never rounded. Gemini is not sent the earlier values: it copied them into its answers.
@@ -77,8 +81,8 @@ Import overwrites the workflow and unpublishes it. No restart is needed; wait un
 Dates are counted from today in Beirut (`tests/dates.js`); nothing to update. Only the database tests use fixed 2035 dates, with a frozen clock.
 
 Isolated, safe at any time:
-1. `node tests/offline.js`: checks every text, the offer markers and that every node has a crash path. `node tests/emergency.js`: the emergency patterns. `node tests/messages.js`: exact patient messages (times, corrections, yes words, language, questions about a booking), also with a wrong Gemini answer. No n8n, database or Gemini.
-2. `bash tests/fake-gemini/run.sh` (under 2 minutes): the real workflows in a throwaway n8n and Postgres (`cltest-*`) with a scripted Gemini. Covers Gemini failures, invalid JSON, expiry, security. Removes everything afterwards.
+1. `node tests/offline.js`: checks every text, the offer markers and that every node has a crash path. `node tests/emergency.js`: the emergency patterns. `node tests/messages.js`: exact patient messages (times, corrections, yes words, language, questions about a booking), also with a wrong Gemini answer. `node tests/details.js`: bad times and days, "now", the next free day, one question per reply, no repeated variation. No n8n, database or Gemini.
+2. `bash tests/fake-gemini/run.sh` (about 2 minutes; not in the last hour before midnight): the real workflows in a throwaway n8n and Postgres (`cltest-*`) with a scripted Gemini. Covers Gemini failures, invalid JSON, expiry, security. Removes everything afterwards.
 3. From `db/`: `MSYS_NO_PATHCONV=1 docker compose exec -T db bash /tests/run_tests.sh`: booking functions, in a throwaway database.
 
 Against the real n8n, database and Gemini (ask first; the chat is public while published):
@@ -106,9 +110,12 @@ Then: offers, opening hours, emergencies in code, "my appointments", crash text.
 Then: messages without a sender rejected, opening hours in one value, clinic_info wording (owner's exact sentence, although "تسأل" is masculine).
 Then, after the owner's test chat (session 31f12): questions about an existing booking, only values the patient gave, more yes words, language memory, exact times. 11 messages in the fake Gemini suite now name the doctor or day that its Gemini answers with, and "ok" became a yes (owner agreed).
 Then: day_text (owner's rule). Not yet run against the real Gemini.
-Last run: offline 260 texts, emergency 101, messages 397, database 63, fake Gemini 149, all passed. Before day_text, live: 88 of 90, expiry 1 passed. The two: an English reply to "nhar l tanen" (fixed afterwards, not run live again) and Gemini calling gibberish off_topic instead of unclear (open). live-gemini-failure.js was not run.
+Then, after the second test chat (session f7c16; its "two replies" were two texts glued together in one message): details checked at once, "now" is today, next free day, one question per reply, no repeated variation. Texts approved by the owner. Imported into the real n8n (unpublished) and the two new columns added to the real database on 29 Dec 2026.
+Last run: offline 330 texts, emergency 101, messages 397, details 573, database 63, fake Gemini 166, all passed. Not run live.
+Earlier run: offline 260 texts, emergency 101, messages 397, database 63, fake Gemini 149, all passed. Before day_text, live: 88 of 90, expiry 1 passed. The two: an English reply to "nhar l tanen" (fixed afterwards, not run live again) and Gemini calling gibberish off_topic instead of unclear (open). live-gemini-failure.js was not run.
 
 ## Next
+- Possible step 2, not decided: Gemini writes greetings, small talk and questions for missing details from the last 10 messages, with `{placeholders}` filled in by code. Needs message storage with a real 24-hour deletion (n8n executions and backups keep messages too).
 - Owner: a native speaker reviews `Write reply`, above all medical and emergency. The extra variations for medical, emergency, price, clinic_info and off_topic, and their English, were not approved one by one.
 - Owner: check the chat and its line breaks in the n8n editor; check the real Gemini quota in AI Studio.
 - Later: WhatsApp, voice, photos. Not started.

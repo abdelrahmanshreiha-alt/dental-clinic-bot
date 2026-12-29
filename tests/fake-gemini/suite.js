@@ -29,6 +29,9 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
   await db.connect();
   const [{ mon, tue, wed, thu, fri, sun, past }] = await q("select to_char(m,'YYYY-MM-DD') mon,to_char(m+1,'YYYY-MM-DD') tue,to_char(m+2,'YYYY-MM-DD') wed,to_char(m+3,'YYYY-MM-DD') thu,to_char(m+4,'YYYY-MM-DD') fri,to_char(m+6,'YYYY-MM-DD') sun,to_char(m-30,'YYYY-MM-DD') past from (select (date_trunc('week',now())::date+14) m) x");
   const S = 'r' + Date.now().toString(36);
+  // {next}: the day n days after iso, as the texts write it
+  const nx = (iso, n, lang) => { const d = new Date(Date.parse(iso) + n * 864e5), s = d.toISOString(); return `${new Intl.DateTimeFormat(lang === 'ar' ? 'ar' : 'en', { weekday: 'long', timeZone: 'UTC' }).format(d).replace('الإثنين', 'الاثنين')} ${s.slice(8, 10)}/${s.slice(5, 7)}`; };
+  const iso = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), sat6 = iso(mon, 5);
   const groups = {
     async book() { const u = S + 'a'; let r;
       r = await say(u, 'I want to book Tuesday at 10 with Haddad', g('book', tue, '10:00', 'haddad')); ok('EN book asks to confirm', is(r,'en','confirm_book',{doctor:H,iso:tue,time:'10:00'}), r);
@@ -49,7 +52,7 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
       r = await say(u, 'my tooth hurts, which antibiotic?', g('medical')); ok('medical question: no advice', is(r,'en','medical'), r);
       r = await say(u, 'shu lawzet', g('unclear')); ok('unclear asks what is wanted, in Arabic', is(r,'ar','unclear'), r);
       r = await say(u, 'free times Thursday?', g('availability', thu)); ok('availability lists both doctors', is(r,'en','free_times',{iso:thu,times:any},' ','and_doctor') && /Haddad: 09:00[\s\S]*\n.*Khoury: 09:00/.test(r), r);
-      r = await say(u, 'Sunday then', g('availability', sun)); ok('Sunday is closed', is(r,'en','day_closed',{iso:sun}), r);
+      r = await say(u, 'Sunday then', g('availability', sun)); ok('Sunday is closed: offers the next free day', is(r,'en','closed_day',{iso:sun,next:nx(sun,1,'en')}), r);
       r = await say(u, 'any time soon?', g('availability')); ok('no date: next free day', /Haddad: \d\d/.test(r) && ['free_times'].some((k)=>{for(let i=0;i<8;i++){const d=new Date(Date.now()+i*864e5).toISOString().slice(0,10);if(is(r,'en',k,{iso:d,times:any},' ','and_doctor'))return true;}return false;}), r);
       r = await say(u, 'book last month', g('book', past, '10:00')); ok('past date refused', is(r,'en','past_date'), r);
       r = await say(u, 'Thursday 10:15', g('book', thu, '10:15')); ok('off-grid time offers alternatives', is(r,'en','not_available',{iso:thu,time:'10:15',times:any}), r);
@@ -76,7 +79,7 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
       r = await say(b, 'yes'); ok('slot taken in the meantime: told so, not booked', is(r,'en','slot_taken') && await booked(b) === 0, r); },
     async doctor() { const u = S + 'k'; let r;
       r = await say(u, 'Tue 12 please', g('book', tue, '12:00')); ok('no doctor: asks which, no confirm', is(r,'en','both_free',{iso:tue,time:'12:00',doctors:`${H} or ${K}`}), r);
-      r = await say(u, 'yes', g('unclear')); ok('yes without a doctor books nothing', await booked(u) === 0 && is(r,'en','missing',{missing:`which doctor: ${H} or ${K}`}), r);
+      r = await say(u, 'yes', g('unclear')); ok('yes without a doctor books nothing', await booked(u) === 0 && is(r,'en','got_it',{known:nx(tue,0,'en').replace(/^/, 'on ') + ' at 12:00',missing:`which doctor: ${H} or ${K}`}), r);
       r = await say(u, 'dr 5oury', g('book', null, null, 'khoury')); ok('doctor completes it', is(r,'en','confirm_book',{doctor:K,iso:tue,time:'12:00'}), r);
       r = await say(u, 'no make it haddad', g('book', null, null, 'haddad')); ok('doctor can be changed before the yes', is(r,'en','confirm_book',{doctor:H,iso:tue,time:'12:00'}), r);
       r = await say(u, 'yes'); const rows = await q("select doctor from appointments where patient_ref=$1", ['chat:' + u]); ok('row has the chosen doctor', rows.length === 1 && rows[0].doctor === 'Dr. Demo Haddad' && is(r,'en','booked',{doctor:H,iso:tue,time:'12:00'}), [r, rows]);
@@ -87,7 +90,7 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
       for (const k of ['greeting', 'how_are_you', 'thanks', 'identity', 'medical', 'emergency', 'price', 'clinic_info', 'hours', 'off_topic']) { r = await say(u + k, 'en ' + k, g(k)); ok('EN ' + k, is(r, 'en', k), r); r = await say(u + k, 'بدي ' + k, g(k)); ok('AR ' + k, is(r, 'ar', k), r); }
       r = await say(u, 'other label', g('other')); ok('the removed label "other" is now invalid', is(r, 'en', 'not_understood'), r);
       r = await say(u, 'hi tue 16 haddad', g('greeting', tue, '16:00', 'haddad')); ok('greeting with details is a booking request', is(r, 'en', 'confirm_book', { doctor: H, iso: tue, time: '16:00' }), r);
-      r = await say(u, 'thank you so much', g('thanks')); ok('thanks keeps the open question', is(r, 'en', 'thanks', {}, '\n\n', 'waiting_book', { doctor: H, iso: tue, time: '16:00' }), r);
+      r = await say(u, 'thank you so much', g('thanks')); ok('thanks keeps the open question', is(r, 'en', 'thanks_open', {}, ' ', 'waiting_book', { doctor: H, iso: tue, time: '16:00' }), r);
       r = await say(u, 'cannot breathe', g('emergency')); ok('emergency is sent alone, no booking question', is(r, 'en', 'emergency'), r);
       r = await say(u, 'yes'); ok('the pending booking still works after small talk', await booked(u) === 1 && is(r, 'en', 'booked', { doctor: H, iso: tue, time: '16:00' }), r);
       await say(u, 'tue 1630 khoury', g('book', tue, '16:30', 'khoury')); await say(u, 'yes'); r = await say(u, 'cancel one', g('cancel')); ok('several appointments listed on separate lines', is(r, 'en', 'several', { list: any }) && r.split('\n- ').length === 3 && !/<br/.test(r), r); },
@@ -99,7 +102,7 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
       { const u = S + 'p1'; await say(u, 'offer price 1', g('price')); r = await say(u, 'no'); ok('offer, then "no": nothing started', is(r, 'en', 'declined') && !(await pend(u)), r); }
       { const u = S + 'p2'; await say(u, 'offer price 2', g('price')); r = await say(u, 'capital of France', g('off_topic')); ok('other question after an offer: answered alone', is(r, 'en', 'off_topic'), r); r = await say(u, 'yes', g('unclear')); ok('a yes that is not right after the offer starts nothing', is(r, 'en', 'unclear') && !(await pend(u)), r); }
       { const u = S + 'p3'; await say(u, 'offer price 3', g('price')); await q("update pending_actions set expires_at=now()-interval '1 second' where user_ref=$1", [u]); r = await say(u, 'yes', g('unclear')); ok('an offer older than 10 minutes starts nothing', is(r, 'en', 'unclear'), r); }
-      { const u = S + 'p4'; await say(u, 'wed 9 haddad', g('book', wed, '09:00', 'haddad')); r = await say(u, 'offer price 4', g('price')); ok('question while a confirmation waits: the confirmation is asked again', is(r, 'en', 'price', {}, '\n\n', 'waiting_book', { doctor: H, iso: wed, time: '09:00' }), r); r = await say(u, 'yes'); ok('and yes then confirms it, as before', is(r, 'en', 'booked', { doctor: H, iso: wed, time: '09:00' }) && await booked(u) === 1, r); }
+      { const u = S + 'p4'; await say(u, 'wed 9 haddad', g('book', wed, '09:00', 'haddad')); r = await say(u, 'offer price 4', g('price')); ok('question while a confirmation waits: the confirmation is asked again', is(r, 'en', 'price_open', {}, ' ', 'waiting_book', { doctor: H, iso: wed, time: '09:00' }), r); r = await say(u, 'yes'); ok('and yes then confirms it, as before', is(r, 'en', 'booked', { doctor: H, iso: wed, time: '09:00' }) && await booked(u) === 1, r); }
       { const u = S + 'p5'; await say(u, 'cancel what', g('cancel')); r = await say(u, 'yes'); ok('"no appointments, book one?", then yes: starts a booking', is(r, 'en', 'missing', ask.en) && await booked(u) === 0, r); } },
     async mine() { let r; const a = S + 'q1', b = S + 'q2', cnt = (m) => calls.filter((c) => c.msg === m).length;
       await say(a, 'mine fri 9 haddad', g('book', fri, '09:00', 'haddad')); await say(a, 'yes'); await say(a, 'mine fri 10 khoury', g('book', fri, '10:00', 'khoury')); await say(a, 'yes');
@@ -118,7 +121,7 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
       const pend = async () => (await q("select stage, to_char(wanted_time,'HH24:MI') t from pending_actions where user_ref=$1", [u]))[0];
       await say(u, 'الأربعاء مع خوري', g('availability', wed, null, 'khoury')); r = await say(u, 'bde hajez sa3a 3 w nos', g('book', null, '15:30')); ok('31f12: "bde hajez sa3a 3 w nos"', is(r, 'ar', 'confirm_book', { doctor: KA, iso: wed, time: '15:30' }), r);
       r = await say(u, 'ee akid'); ok('31f12: "ee akid" books', is(r, 'ar', 'booked', { doctor: KA, iso: wed, time: '15:30' }), r);
-      r = await say(u, 'bde mw3ed sa3a 11 m3 lkhoury', g('book', null, '11:00', 'khoury')); ok('31f12: 11 with Khoury asks for the day', is(r, 'ar', 'missing', { missing: 'أي يوم' }), r);
+      r = await say(u, 'bde mw3ed sa3a 11 m3 lkhoury', g('book', null, '11:00', 'khoury')); ok('31f12: 11 with Khoury asks for the day', is(r, 'ar', 'got_it', { known: `مع ${KA}، الساعة 11:00`, missing: 'أي يوم' }), r);
       r = await say(u, 'bokra', g('book', wed, '11:00', 'khoury')); ok('31f12: "bokra" completes it', is(r, 'ar', 'confirm_book', { doctor: KA, iso: wed, time: '11:00' }), r);
       ok('Gemini is not told the values given before', !/11:00|Khoury/.test(JSON.stringify(calls.find((c) => c.msg === 'bokra').ctx)), calls.find((c) => c.msg === 'bokra').ctx);
       for (const m of ['ana mn shiy hajzet 3ala 11 w nos nseet?', 'ana mn shiy hajzet 3ala 11 w nos \nnseet?']) { r = await say(u, m, g('book', null, '11:30')); ok('question about 11:30: none then, the list, and the open 11:00 unchanged, without Gemini: ' + JSON.stringify(m), is(r, 'ar', 'none_at_time', { time: '11:30', list: L(wed, '15:30') }, '\n\n', 'waiting_book', { doctor: KA, iso: wed, time: '11:00' }) && cnt(m) === 0 && (await pend()).t === '11:00', r); }
@@ -132,13 +135,28 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
       r = await say(S + 'd1', 'tnann sa3a 11 beje', d(mon, '11:00', 'tnann')); ok('"tnann sa3a 11 beje": the day is used', is(r, 'ar', 'both_free', { iso: mon, time: '11:00', doctors: `${HA} أو ${KA}` }), r);
       r = await say(S + 'd2', 'el ethnan', d(mon, null, 'el ethnan')); ok('"el ethnan": the day is used', is(r, 'ar', 'free_times', { iso: mon, times: any }, ' ', 'and_doctor') || is(r, 'en', 'free_times', { iso: mon, times: any }, ' ', 'and_doctor'), r);
       for (const [i, [m, words, lang]] of [['11 w nos', 'w nos', 'ar'], ['3a 11 ya habibi', 'habibi', 'ar'], ['3a 11 ya habibi 2', 'bokra', 'ar']].entries()) { const u = S + 'd3' + i; await say(u, 'بدي موعد', g('book')); r = await say(u, m, d(mon, i ? '11:00' : '11:30', words)); const [p] = await q('select wanted_date from pending_actions where user_ref=$1', [u]);
-        ok(`"${m}" with a made-up day (${words}): asks for the day`, is(r, lang, 'missing', { missing: `أي يوم، ومع مين: ${HA} أو ${KA}` }) && p.wanted_date === null, r); } },
+        ok(`"${m}" with a made-up day (${words}): asks for the day`, is(r, lang, 'got_it', { known: `الساعة ${i ? '11:00' : '11:30'}`, missing: `أي يوم ومع مين: ${HA} أو ${KA}` }) && p.wanted_date === null, r); } },
     async yes() { const [{ sat }] = await q("select to_char($1::date+1,'YYYY-MM-DD') sat", [fri]);
       await Promise.all(['sa7', 'صح', 'مظبوط', 'mazbout', 'eee', 'eeh', 'إييه', 'akid', 'أكيد', 'tamem', 'تمام', 'ok'].map(async (m, i) => { const u = S + 'y' + i, tm = `${String(9 + (i >> 1)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`;
         await say(u, `السبت ${tm} مع حداد`, g('book', sat, tm, 'haddad')); const r1 = await say(u, m + ' bas la7za', g('unclear')), n1 = await booked(u), r2 = await say(u, m);
         ok(`"${m}" books, but not with more words`, is(r1, 'ar', 'waiting_book', { doctor: HA, iso: sat, time: tm }) && n1 === 0 && is(r2, 'ar', 'booked', { doctor: HA, iso: sat, time: tm }) && await booked(u) === 1, [r1, n1, r2]); }));
       for (const [m, tm, wrong] of [['السبت 11 وربع مع خوري', '11:15', '11:00'], ['l sabet 11 ella rebe3 ma3 khoury', '10:45', '11:00']]) { const r = await say(S + 'w' + tm, m, g('book', sat, wrong, 'khoury')); ok(`${m}: says ${tm} is not available, never rounds`, is(r, 'ar', 'not_available', { iso: sat, time: tm, times: any }), r); }
       const r = await say(S + 'w3', 'السبت 11 ونص مع خوري', g('book', sat, '11:00', 'khoury')); ok('11 ونص is 11:30', is(r, 'ar', 'confirm_book', { doctor: KA, iso: sat, time: '11:30' }), r); },
+    // The owner's test chat, session f7c16 (29 Dec 2026), with the answers Gemini really gave, and what follows from it.
+    async details() { const u = S + 'x1', cnt = (m) => calls.filter((c) => c.msg === m).length; let r;
+      const pend = async (who) => (await q("select stage, to_char(wanted_date,'YYYY-MM-DD') d, to_char(wanted_time,'HH24:MI') t, doctor, to_char(next_date,'YYYY-MM-DD') n from pending_actions where user_ref=$1", [who]))[0];
+      await say(u, 'bde maw3ad ma3 lkhoury', g('book', null, null, 'khoury'));
+      r = await say(u, 'aya sa3a btskru?', g('hours')); ok('f7c16: hours, then one question, in one paragraph', is(r, 'ar', 'hours_open', {}, ' ', 'back_to_booking', { for: ` مع ${KA}`, missing: 'أي يوم وأي ساعة' }), r);
+      r = await say(u, 'bde sa3a 18 fyye?', g('book', null, '18:00')); let p = await pend(u); ok('f7c16: 18:00 is refused at once and not saved', is(r, 'ar', 'time_outside', { time: '18:00', first: '09:00', last: '16:30', missing: 'أي يوم وأي ساعة' }) && p.t === null && p.doctor === K, [r, p]);
+      r = await say(u, 'bde lahad', g('book', sun)); p = await pend(u); ok('f7c16: Sunday is closed, Monday is offered and remembered', is(r, 'ar', 'closed_day', { iso: sun, next: nx(sun, 1, 'ar') }) && p.n === iso(sun, 1) && p.d === null, [r, p]);
+      r = await say(u, 'eh'); p = await pend(u); ok('yes: the free times of that Monday, without Gemini, nothing booked', is(r, 'ar', 'free_times', { iso: iso(sun, 1), times: any }) && cnt('eh') === 0 && p.d === iso(sun, 1) && p.n === null && await booked(u) === 0, [r, p]);
+      r = await say(u, 'sa3a 12', g('book', null, '12:00')); ok('then a time: the confirmation', is(r, 'ar', 'confirm_book', { doctor: KA, iso: iso(sun, 1), time: '12:00' }) && await booked(u) === 0, r);
+      r = await say(u, 'eh'); ok('and only the yes to that books', is(r, 'ar', 'booked', { doctor: KA, iso: iso(sun, 1), time: '12:00' }) && await booked(u) === 1, r);
+      const v = S + 'x2'; await say(v, 'x2 lahad sa3a 11 ma3 khoury', g('book', sun, '11:00', 'khoury')); await say(v, 'x2 shukran', g('thanks')); p = await pend(v); r = await say(v, 'eh', g('unclear')); ok('a yes that is not right after the offered day picks nothing', p.n === null && p.t === '11:00' && is(r, 'ar', 'got_it', { known: `مع ${KA}، الساعة 11:00`, missing: 'أي يوم' }), [r, p]);
+      await say(v, 'x2 lahad', g('book', sun)); r = await say(v, 'la2'); p = await pend(v); ok('"la2" asks for another day and keeps time and doctor', is(r, 'ar', 'got_it', { known: `مع ${KA}، الساعة 11:00`, missing: 'أي يوم' }) && p.t === '11:00' && p.doctor === K && p.n === null, [r, p]);
+      r = await say(S + 'x3', 'lahad sa3a 18', g('book', sun, '18:00')); ok('two bad values are both named', is(r, 'ar', 'also_outside', { time: '18:00', first: '09:00', last: '16:30' }, ' ', 'closed_day', { iso: sun, next: nx(sun, 1, 'ar') }), r);
+      r = await say(S + 'x4', 'at 10:15 please', g('book', null, '10:15')); ok('10:15 without a day: the closest times', is(r, 'en', 'time_between', { time: '10:15', near: '10:00 or 10:30', missing: `which day, what time, and which doctor: ${H} or ${K}` }), r);
+      const w = S + 'x5', seen = []; for (let i = 0; i < 8; i++) seen.push(await say(w, 'x5 marhaba', g('greeting'))); ok('the same text is never sent twice in a row', seen.every((s, i) => is(s, 'ar', 'greeting') && s !== seen[i - 1]), seen); },
     async sender() { const count = async () => (await q("select (select count(*) from processed_messages where message_id ~ '^(undefined|null|\\[object|:| )')::int + (select count(*) from pending_actions where user_ref in ('undefined','null','','[object Object]'))::int n"))[0].n;
       const raw = async (body) => { const r = await fetch(`http://cltest-n8n:5678/webhook/${WEB}/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const t = await r.text(); try { return JSON.parse(t); } catch { return t; } };
       const msg = { action: 'sendMessage', chatInput: 'no sender here' };
@@ -158,7 +176,17 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
   let h = await say(S + 'h1', 'hours changed', g('hours')); ok('EN hours follow clinic_slots', is(h, 'en', 'hours', { hours: 'Monday to Thursday, 08:00 to 18:00, and Saturday, 08:00 to 13:00' }), h);
   h = await say(S + 'h2', 'أي ساعة بتفتحوا', g('hours')); ok('AR hours follow clinic_slots', is(h, 'ar', 'hours', { hours: 'من الاثنين للخميس، 08:00 لـ 18:00، والسبت، 08:00 لـ 13:00' }), h);
   const NEW = 'Monday to Thursday, 08:00 to 18:00, and Saturday, 08:00 to 13:00', sys = calls.find((x) => x.msg === 'hours changed').sys.replace(/^Today is.*$/m, ''); ok('the Gemini prompt follows clinic_slots too', sys.includes(NEW) && !/09:00|17:00/.test(sys), sys.match(/.*open.*/g));
-  h = await say(S + 'h3', 'sunday with new hours', g('book', sun, '10:00')); ok('"no free times" text follows clinic_slots', is(h, 'en', 'day_closed', { iso: sun, hours: NEW }), h); await q(real);
+  h = await say(S + 'h3', 'sunday with new hours', g('book', sun, '10:00')); ok('closed day and next free day follow clinic_slots', is(h, 'en', 'closed_day', { iso: sun, next: nx(sun, 1, 'en') }), h);
+  h = await say(S + 'h4', 'at 18:00 please', g('book', null, '18:00')); ok('first and last appointment follow clinic_slots', is(h, 'en', 'time_outside', { time: '18:00', first: '08:00', last: '17:30', missing: `which day, what time, and which doctor: ${H} or ${K}` }), h);
+  h = await say(S + 'h5', 'Saturday at 13:30', g('book', sat6, '13:30')); ok('the hours of that day count', is(h, 'en', 'time_outside', { time: '13:30', first: '08:00', last: '12:30', missing: `what time and which doctor: ${H} or ${K}` }), h);
+  // "now": the clinic is open all day, then closed for today, so that the result does not depend on when the test runs. Not valid in the last hour before midnight.
+  const [{ today }] = await q("select to_char(now() at time zone 'Asia/Beirut','YYYY-MM-DD') today"), slots = (from, to) => q(real.replace("'09:00'", `'${from}'`).replace("'16:30'", `'${to}'`).replace('<= 6', '<= 7'));
+  await slots('00:00', '23:00'); let nw = await say(S + 'n1', 'bde ehjouz hl2', g('book')); ok('"hl2" while there is time left: the free times of today', is(nw, 'ar', 'free_times', { iso: today, times: any }, ' ', 'and_doctor'), nw);
+  nw = await say(S + 'n2', 'lyom sa3a 12 am ma3 khoury', JSON.stringify({ intent: 'book', date: today, time: '00:00', doctor: 'khoury', day_text: 'lyom' })); ok('a time that has passed today', is(nw, 'ar', 'time_passed', { time: '00:00', times: any }), nw);
+  await q("insert into appointments(doctor,patient_ref,during) select 'Dr. Demo Khoury','fill',tstzrange(s.slot_start,s.slot_end) from clinic_slots($1::date) s on conflict do nothing", [today]);
+  nw = await say(S + 'n3', 'b3ed shoy m3 khoury', g('book', null, null, 'khoury')); ok('today is full, not over: the "full" text with the doctor', is(nw, 'ar', 'full_day', { iso: today, with: ` مع ${KA}`, next: nx(today, 1, 'ar') }), nw);
+  await q("delete from appointments where patient_ref='fill'"); await slots('00:00', '00:00');
+  nw = await say(S + 'n4', 'hl2 bde maw3ad', g('book')); ok('nothing left today: the "over" text', is(nw, 'ar', 'today_over', { next: nx(today, 1, 'ar') }), nw); await q(real);
   // a crash after the booking was made: friendly text, and no claim either way
   const CRASH = JSON.parse(require('fs').readFileSync('/t/wf/clinic-main.json')).nodes.find((n) => n.name === 'Crash reply')?.parameters.assignments.assignments[0].value;
   await say(S + 'cr', 'crash thu 11:30 haddad', g('book', thu, '11:30', 'haddad')); await q('alter table workflow_errors rename to we_x'); let cr = await say(S + 'cr', 'yes'); await q('alter table we_x rename to workflow_errors');

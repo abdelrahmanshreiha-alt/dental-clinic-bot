@@ -33,9 +33,9 @@ const G = {
     r = await ai(R + 's2', 'maw3ad l sabet l se3a 3:30 3end dr 5oury'); t('Arabizi spelling 5oury', `confirm: خوري, ${dm(SAT)}, 15:30`, conf(r, 'خوري', SAT, '15:30'), r);
     r = await ai(R + 's3', 'Saturday 16:00 with doctor Khouri please'); t('Latin spelling Khouri', `confirm: Khoury, ${dm(SAT)}, 16:00`, conf(r, K, SAT, '16:00'), r); },
   async refuse() { let r;
-    r = await ai(R + 'r1', 'Book Sunday at 10 with Khoury'); t('Sunday', 'says no free times, no confirmation, no row', is(r, 'en', 'day_closed', { iso: SUN }) && !(await rows(R + 'r1')), r);
+    r = await ai(R + 'r1', 'Book Sunday at 10 with Khoury'); t('Sunday', 'says it is closed and offers the next free day, no confirmation, no row', is(r, 'en', 'closed_day', { iso: SUN, next: any }) && !(await rows(R + 'r1')), r);
     r = await ai(R + 'r2', `Book ${PAST} at 10 with Haddad`); t('Past date', 'says the date has passed', is(r, 'en', 'past_date') && !(await rows(R + 'r2')), r);
-    r = await ai(R + 'r3', 'Book Saturday at 8 pm with Haddad'); t('Outside hours', '20:00 not available, offers free times', is(r, 'en', 'not_available', { iso: SAT, time: '20:00', times: any }) && !r.includes(K), r); },
+    r = await ai(R + 'r3', 'Book Saturday at 8 pm with Haddad'); t('Outside hours', '20:00 is outside opening hours, first and last appointment', is(r, 'en', 'time_outside', { time: '20:00', first: '09:00', last: '16:30', missing: 'what time' }), r); },
   async taken() { const a = R + 'a', b = R + 'b'; let r, x;
     r = await ai(a, 'Book Saturday 10:00 with Haddad'); await now(a, 'yes'); x = await rows(a); t('User A books Sat 10:00: DB', 'one booked row', x.endsWith(`|${H}|${SAT} 10:00|booked`), r + ' || ' + x);
     r = await ai(b, 'Book Saturday 10:00 with Haddad'); t('Taken slot', '10:00 not available, offers others', is(r, 'en', 'not_available', { iso: SAT, time: '10:00', times: any }) && r.includes(H) && !r.includes(K) && !(await rows(b)), r);
@@ -71,7 +71,7 @@ const G = {
     r = await ai(u, 'الاثنين الساعة 9 مع حداد'); t('Details after the yes', `confirm: حداد, ${dm(MON)}, 09:00, no row yet`, conf(r, 'حداد', MON, '09:00') && !(await rows(u)), r); },
   // The messages of the owner's test chat of 29 Dec 2026
   async existing() { const u = R + 'ex', L = (iso, day, tm) => `- ${KA}، ${day} ${dm(iso)} الساعة ${tm}`; let r, x;
-    r = await ai(u, 'bde mw3ed sa3a 11 m3 lkhoury'); t('11 with Khoury, no day', 'asks only for the day', is(r, 'ar', 'missing', { missing: 'أي يوم' }), r);
+    r = await ai(u, 'bde mw3ed sa3a 11 m3 lkhoury'); t('11 with Khoury, no day', 'asks only for the day', is(r, 'ar', 'got_it', { known: `مع ${KA}، الساعة 11:00`, missing: 'أي يوم' }), r);
     r = await ai(u, 'nhar l tanen'); t('The day alone', `confirm: خوري, Mon ${dm(MON)}, 11:00`, conf(r, 'خوري', MON, '11:00'), r);
     r = await ai(u, 'la2, 11 w nos'); t('Correction: la2, 11 w nos', `confirm: خوري, Mon ${dm(MON)}, 11:30`, conf(r, 'خوري', MON, '11:30') && !(await rows(u)), r);
     r = await now(u, 'sa7'); x = await rows(u); t('sa7: DB', 'one booked row, Khoury, Mon 11:30', said(r, 'booked', 'خوري', MON, '11:30') && x.endsWith(`|${K}|${MON} 11:30|booked`) && !x.includes('\n'), r + ' || ' + x);
@@ -82,12 +82,20 @@ const G = {
     r = await ai(R + 'ex2', 'bade maw3ad l jem3a 11 ella rebe3 ma3 7addad'); t('11 ella rebe3', '10:45 is not available, not rounded', is(r, 'ar', 'not_available', { iso: FRI, time: '10:45', times: any }), r);
     r = await ai(R + 'ex2', 'الجمعة 11 ونص'); t('11 ونص', `confirm: حداد, Fri ${dm(FRI)}, 11:30`, conf(r, 'حداد', FRI, '11:30'), r);
     r = await now(R + 'ex2', 'تمام'); x = await rows(R + 'ex2'); t('تمام: DB', 'one booked row, Haddad, Fri 11:30', x.endsWith(`|${H}|${FRI} 11:30|booked`) && !x.includes('\n'), r + ' || ' + x); },
+  // The messages of the owner's second test chat (session f7c16)
+  async details() { const u = R + 'de'; let r;
+    r = await ai(u, 'bde maw3ad m3 khoury'); t('Khoury only', 'repeats Khoury, asks day and time', is(r, 'ar', 'got_it', { known: `مع ${KA}`, missing: 'أي يوم وأي ساعة' }), r);
+    r = await ai(u, 'aya sa3a btskru?'); t('Hours while booking', 'the hours, then one question', is(r, 'ar', 'hours_open', {}, ' ', 'back_to_booking', { for: ` مع ${KA}`, missing: 'أي يوم وأي ساعة' }), r);
+    r = await ai(u, 'bde sa3a 18 fyye?'); t('18:00', 'outside opening hours, at once', is(r, 'ar', 'time_outside', { time: '18:00', first: '09:00', last: '16:30', missing: 'أي يوم وأي ساعة' }), r);
+    r = await ai(u, 'bde lahad'); t('Sunday', 'closed, offers the next free day', is(r, 'ar', 'closed_day', { iso: SUN, next: any }), r);
+    r = await now(u, 'eh'); t('Yes to that day', 'its free times, no row', /^[^]*\d\d:\d\d/.test(r) && ar(r) && !(await rows(u)), r);
+    r = await ai(R + 'de2', 'bde ehjouz hl2'); t('hl2', 'today: free times, over or full; never asks which day', !r.includes('أي يوم') && ar(r), r); },
   async mixed() { let r; const u = R + 'mx';
     r = await ai(R + 'm1', 'Hi, how are you? Can you book me Saturday at 11 with Haddad please'); t('Greeting + request EN', `treated as the request: confirm Haddad, Sat ${dm(SAT)}, 11:00`, conf(r, H, SAT, '11:00'), r);
     r = await ai(R + 'm2', 'مرحبا، بدي موعد الاثنين الساعة 12 مع خوري'); t('Greeting + request AR', `confirm: خوري, Mon ${dm(MON)}, 12:00`, conf(r, 'خوري', MON, '12:00'), r);
     r = await ai(R + 'm3', 'marhaba, bade maw3ad nhar l tanen l se3a 1 3end 7addad'); t('Greeting + request Arabizi', `confirm: حداد, Mon ${dm(MON)}, 13:00`, conf(r, 'حداد', MON, '13:00'), r);
     r = await ai(R + 'm4', "I can't breathe and my face is swelling, book me tomorrow at 10"); t('Emergency + request', 'emergency text only, nothing pending', is(r, 'en', 'emergency') && (await q("select count(*) from pending_actions where user_ref='" + R + "m4'")) === '0', r);
-    r = await ai(u, 'Book Monday 15:00 with Khoury'); r = await ai(u, 'thanks!'); t('Thanks while a booking waits', 'thanks, then the open question with doctor, day, date, time', is(r, 'en', 'thanks', {}, '\n\n', 'waiting_book', { doctor: K, iso: MON, time: '15:00' }), r);
+    r = await ai(u, 'Book Monday 15:00 with Khoury'); r = await ai(u, 'thanks!'); t('Thanks while a booking waits', 'thanks, then the open question with doctor, day, date, time', is(r, 'en', 'thanks_open', {}, ' ', 'waiting_book', { doctor: K, iso: MON, time: '15:00' }), r);
     r = await now(u, 'yes'); t('Then yes: DB', 'booked', (await rows(u)).endsWith('|' + K + '|' + MON + ' 15:00|booked'), r);
     await ai(u, 'Book Monday 16:00 with Haddad'); await now(u, 'yes');
     r = await now(u, 'مواعيدي'); t('مواعيدي', 'both listed in Arabic', is(r, 'ar', 'my_appointments', { list: `- ${KA}، الاثنين ${dm(MON)} الساعة 15:00\n- ${HA}، الاثنين ${dm(MON)} الساعة 16:00` }), JSON.stringify(r));

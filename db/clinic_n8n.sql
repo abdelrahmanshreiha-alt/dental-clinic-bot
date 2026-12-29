@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS pending_actions (
 -- true: we only offered an appointment ("would you like one?"), the user has not asked for anything yet.
 ALTER TABLE pending_actions ADD COLUMN IF NOT EXISTS offered boolean NOT NULL DEFAULT false;
 
+-- The day we just suggested ("the next free day is ..., does that suit you?"). Only a yes right after it picks it.
+ALTER TABLE pending_actions ADD COLUMN IF NOT EXISTS next_date date;
+
 -- The language of the last reply to each user, so that "11" or "ok" never switches the language.
 CREATE TABLE IF NOT EXISTS user_languages (
   channel  text NOT NULL,
@@ -34,6 +37,9 @@ CREATE TABLE IF NOT EXISTS user_languages (
   lang     text NOT NULL CHECK (lang IN ('ar', 'en')),
   PRIMARY KEY (channel, user_ref)
 );
+
+-- Which variation of each text the user saw last ({"greeting": 1}), so that none is used twice in a row.
+ALTER TABLE user_languages ADD COLUMN IF NOT EXISTS last_texts jsonb NOT NULL DEFAULT '{}';
 
 CREATE TABLE IF NOT EXISTS workflow_errors (
   id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
