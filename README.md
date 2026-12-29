@@ -73,7 +73,8 @@ Gemini's answers can change from run to run, so another live run may give a slig
 - Arabizi has many spellings, so some messages will be misunderstood. The confirmation step is there to catch this.
 - The emergency check uses word patterns and an AI model. It can miss something, and it is not a medical tool.
 - The Arabic texts still need a full review by a native speaker who did not work on the project.
-- It uses the free Gemini tier, which has usage limits and is not suitable for real patient data.
+- It uses the free Gemini tier, which allowed 500 requests per day when this was tested. After that, messages that need Gemini get a "technical problem, please try again" reply until the limit resets. Emergency words and a yes to an open confirmation still work, because code handles them.
+- The free Gemini tier is not suitable for real patient data.
 
 ## Project structure
 
