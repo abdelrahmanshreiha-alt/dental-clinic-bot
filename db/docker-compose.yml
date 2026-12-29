@@ -1,0 +1,35 @@
+# Booking database for the dental clinic DEMO (fake data only).
+# Own project name, container, volume and network: independent of n8n.
+# Never change this name or the volume name below: they are what connects this file to the existing data.
+name: dental-booking-demo
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: dental-booking-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      # 127.0.0.1 = reachable from this PC only, not from the local network.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Run once, in this order, when the volume is empty.
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./functions.sql:/docker-entrypoint-initdb.d/02-functions.sql:ro
+      - ./clinic_n8n.sql:/docker-entrypoint-initdb.d/03-clinic_n8n.sql:ro
+      - ../tests/db:/tests:ro
+    healthcheck:
+      # Over TCP on purpose: during first-time setup Postgres only listens on
+      # its socket, so this turns healthy only once the setup has finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
+    name: dental_booking_pgdata

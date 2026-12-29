@@ -1,0 +1,13 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Backups and database dumps
+backups/
+n8n-backup-*/
+*.dump
+*.backup
+dental_demo*.sql
+
+node_modules/

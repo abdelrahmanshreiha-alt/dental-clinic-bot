@@ -1,0 +1,157 @@
+{
+  "id": "clinicSend000001",
+  "name": "clinic-send",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "channel",
+              "type": "string"
+            },
+            {
+              "name": "to",
+              "type": "string"
+            },
+            {
+              "name": "text",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "4339041c-bb93-49f6-a6fa-1b2033518ac9",
+      "name": "When called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cb062bf5-0dc5-456f-a94d-075b635364d1",
+              "leftValue": "={{ $json.channel }}",
+              "rightValue": "chat",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "71d1a5a1-08cb-4eb4-a687-09feecce59d1",
+      "name": "Is it n8n chat?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f4800df8-d1bc-41fc-a522-0645938cd655",
+              "name": "output",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c0bf638d-16b6-40c5-a2f4-2c780f651694",
+      "name": "Chat reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "=clinic-send has no sender for channel \"{{ $json.channel }}\""
+      },
+      "id": "04871037-4171-46a2-a9a6-682ca3587606",
+      "name": "Channel not supported",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## clinic-send\nGets `{channel, to, text}`. n8n chat shows the `output` field of the last node.\n\nTo add WhatsApp later: add its node here. clinic-main does not change.",
+        "width": 480,
+        "height": 170
+      },
+      "id": "94646821-16ab-4284-a289-218ff8c055a1",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -300
+      ]
+    }
+  ],
+  "connections": {
+    "When called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Is it n8n chat?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it n8n chat?": {
+      "main": [
+        [
+          {
+            "node": "Chat reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Channel not supported",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Beirut",
+    "errorWorkflow": "clinicError00001",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

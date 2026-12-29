@@ -1,0 +1,2 @@
+const { is } = require('./match.js')(__dirname + '/../workflows/clinic-main.json'); const { now, rows, t } = require('./lib.js'); const { u, at } = JSON.parse(require('fs').readFileSync(require('os').tmpdir() + '/clinic-expiry.json'));
+setTimeout(async () => { const r = await now(u, 'yes'); const x = await rows(u); t(`Yes after ${Math.round((Date.now() - at) / 1000)} s`, 'says expired, no row', is(r, 'en', 'expired') && x === '', r + ' || ' + (x || 'no row')); }, Math.max(0, at + 605000 - Date.now()));

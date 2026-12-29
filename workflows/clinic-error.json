@@ -1,0 +1,102 @@
+{
+  "id": "clinicError00001",
+  "name": "clinic-error",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "b28d7b1c-bd73-4ffc-a4b6-aa6e50685edd",
+      "name": "When a workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Keeps the log short and free of API keys.\nconst j = $input.first().json;\nconst e = j.execution?.error ?? j.trigger?.error ?? {};\nconst message = [e.message, e.description].filter(Boolean).join(' | ') || 'Unknown error';\nreturn [{ json: {\n  workflow_name: j.workflow?.name ?? null,\n  execution_id: j.execution?.id ?? null,\n  failed_node: j.execution?.lastNodeExecuted ?? e.node?.name ?? null,\n  message: message.replace(/([?&]key=)[^&\\s\"]+/gi, '$1***').replace(/AIza[\\w-]{20,}/g, '***').slice(0, 500),\n} }];"
+      },
+      "id": "09ebf4b8-b011-4e6d-a85f-0ec21dca93b4",
+      "name": "Read error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO workflow_errors (workflow_name, execution_id, failed_node, message)\nVALUES ($1, $2, $3, $4)\nRETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [$json.workflow_name, $json.execution_id, $json.failed_node, $json.message] }}"
+        }
+      },
+      "id": "4c25c0e8-c8ec-4933-abb9-2ad8c444aadd",
+      "name": "Log failure",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "clinicPostgres01",
+          "name": "Clinic Postgres"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "content": "## clinic-error\nLogs failures to `workflow_errors`. n8n only starts it for published (live) runs, not for test runs in the editor.",
+        "width": 480,
+        "height": 140
+      },
+      "id": "2dcb0a17-9c7e-4272-adf1-218cd1a0fe3a",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -240
+      ]
+    }
+  ],
+  "connections": {
+    "When a workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Read error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read error": {
+      "main": [
+        [
+          {
+            "node": "Log failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Beirut"
+  }
+}
