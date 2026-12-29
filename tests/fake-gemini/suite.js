@@ -108,6 +108,12 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
       r = await say(a, 'yes'); ok('and yes then confirms it', is(r, 'en', 'booked', { doctor: H, iso: fri, time: '11:00' }) && await booked(a) === 3, r);
       r = await say(a, 'cancel my appointments', g('cancel')); ok('"cancel my appointments" is still a cancellation', is(r, 'en', 'several', { list: any }) && await booked(a) === 3, r);
       r = await say(a, 'my appointments'); ok('while a cancellation is open: the list, then which one to cancel; nothing cancelled', is(r, 'en', 'my_appointments', { list: any }, '\n\n', 'which_cancel') && await booked(a) === 3, r); },
+    async sender() { const count = async () => (await q("select (select count(*) from processed_messages where message_id ~ '^(undefined|null|\\[object|:| )')::int + (select count(*) from pending_actions where user_ref in ('undefined','null','','[object Object]'))::int n"))[0].n;
+      const raw = async (body) => { const r = await fetch(`http://cltest-n8n:5678/webhook/${WEB}/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const t = await r.text(); try { return JSON.parse(t); } catch { return t; } };
+      const msg = { action: 'sendMessage', chatInput: 'no sender here' };
+      for (const [name, body] of [['empty body', {}], ['no session ID', msg], ['null', { ...msg, sessionId: null }], ['empty', { ...msg, sessionId: '' }], ['only spaces', { ...msg, sessionId: '   ' }], ['an object', { ...msg, sessionId: { a: 1 } }], ['the text "undefined"', { ...msg, sessionId: 'undefined' }]]) {
+        const r = await raw(body); ok(`rejected, session ID: ${name}`, r.rejected === true && r.reason === 'missing_session_id' && await count() === 0, r); }
+      ok('Gemini never saw them', !calls.some((c) => c.msg === 'no sender here')); },
     async emergency() { let r; const cnt = (m) => calls.filter((c) => c.msg === m).length;
       for (const [m, lang] of [['my face is swollen, which antibiotic?', 'en'], ['وجي وارم شو باخد', 'ar']]) { r = await say(S + 'em' + lang, m, [500]); ok(`emergency text even if Gemini is down or wrong: ${m}`, is(r, lang, 'emergency') && cnt(m) === 0, r); } },
     async dedup() { const u = S + 'h'; const m = { message_id: S + '-m1' }; const r1 = await say(u, 'dup msg', g('availability', thu), m); const r2 = await say(u, 'dup msg', g('availability', thu), m);
@@ -119,7 +125,9 @@ const booked = async (who) => (await q("select count(*)::int n from appointments
   const [{ f: real }] = await q("select pg_get_functiondef('clinic_slots(date)'::regprocedure) f");
   await q(real.replace("'16:30'", "case when extract(isodow from p_date) = 6 then time '12:30' else time '17:30' end").replace("'09:00'", "'08:00'").replace(/time (case)/, '$1').replace('<= 6', 'in (1,2,3,4,6)'));
   let h = await say(S + 'h1', 'hours changed', g('hours')); ok('EN hours follow clinic_slots', is(h, 'en', 'hours', { hours: 'Monday to Thursday, 08:00 to 18:00, and Saturday, 08:00 to 13:00' }), h);
-  h = await say(S + 'h2', 'أي ساعة بتفتحوا', g('hours')); ok('AR hours follow clinic_slots', is(h, 'ar', 'hours', { hours: 'من الاثنين للخميس، 08:00 لـ 18:00، والسبت، 08:00 لـ 13:00' }), h); await q(real);
+  h = await say(S + 'h2', 'أي ساعة بتفتحوا', g('hours')); ok('AR hours follow clinic_slots', is(h, 'ar', 'hours', { hours: 'من الاثنين للخميس، 08:00 لـ 18:00، والسبت، 08:00 لـ 13:00' }), h);
+  const NEW = 'Monday to Thursday, 08:00 to 18:00, and Saturday, 08:00 to 13:00', sys = calls.find((x) => x.msg === 'hours changed').sys.replace(/^Today is.*$/m, ''); ok('the Gemini prompt follows clinic_slots too', sys.includes(NEW) && !/09:00|17:00/.test(sys), sys.match(/.*open.*/g));
+  h = await say(S + 'h3', 'sunday with new hours', g('book', sun, '10:00')); ok('"no free times" text follows clinic_slots', is(h, 'en', 'day_closed', { iso: sun, hours: NEW }), h); await q(real);
   // a crash after the booking was made: friendly text, and no claim either way
   const CRASH = JSON.parse(require('fs').readFileSync('/t/wf/clinic-main.json')).nodes.find((n) => n.name === 'Crash reply')?.parameters.assignments.assignments[0].value;
   await say(S + 'cr', 'crash thu 11', g('book', thu, '11:30', 'haddad')); await q('alter table workflow_errors rename to we_x'); let cr = await say(S + 'cr', 'yes'); await q('alter table we_x rename to workflow_errors');

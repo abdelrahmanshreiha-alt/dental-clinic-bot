@@ -9,7 +9,7 @@ module.exports = (file) => {
   const AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'], EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const one = (lang, key, v = {}) => { const o = { ...v };
     if (v.iso) { o.day = (lang === 'ar' ? AR : EN)[new Date(v.iso + 'T00:00:00Z').getUTCDay()]; o.date = v.iso.slice(8) + '/' + v.iso.slice(5, 7); }
-    if (key === 'hours' && !v.hours) o.hours = lang === 'ar' ? 'من الاثنين للسبت، 09:00 لـ 17:00' : 'Monday to Saturday, 09:00 to 17:00';
+    if (!v.hours) o.hours = lang === 'ar' ? 'من الاثنين للسبت، 09:00 لـ 17:00' : 'Monday to Saturday, 09:00 to 17:00';
     if (v.missing) o.Missing = v.missing[0].toUpperCase() + v.missing.slice(1);
     return '(?:' + TEXTS[key][lang].map((t) => t.split(/(\{\w+\})/).map((p) => { const m = p.match(/^\{(\w+)\}$/); if (!m) return esc(p);
       if (o[m[1]] === undefined) throw new Error(`test must state {${m[1]}} for ${key}`); return o[m[1]] instanceof RegExp ? o[m[1]].source : esc(o[m[1]]); }).join('')).join('|') + ')'; };

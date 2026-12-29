@@ -81,6 +81,7 @@ const G = {
     r = await ai(u, 'cancel an appointment'); t('Several appointments', 'both listed, each on its own line, no <br>', is(r, 'en', 'several', { list: any }) && r.split('\n').filter((l) => l.startsWith('- ')).join() === `- ${K}, Monday ${dm(MON)} at 15:00,- ${H}, Monday ${dm(MON)} at 16:00` && !/<br/.test(r), JSON.stringify(r)); },
 };
 (async () => {
+  { const n = () => q("select count(*) from processed_messages where message_id like 'undefined%'"), before = await n(), r = await now(undefined, 'hello'); t('No session ID', 'rejected, nothing stored', r === '' && await n() === before, `reply "${r}", rows ${before}`); }
   const u = R + 'exp'; let r = await ai(u, 'Book Saturday 09:00 with Khoury'); const at = Date.now(); t('Expiry: offered', `confirm: Khoury, ${dm(SAT)}, 09:00`, conf(r, K, SAT, '09:00'), r);
   require('fs').writeFileSync(require('os').tmpdir() + '/clinic-expiry.json', JSON.stringify({ u, at }));
   await Promise.all(Object.entries(G).map(([n, f]) => f().catch((e) => t(`group ${n}`, 'no crash', false, e.stack))));
